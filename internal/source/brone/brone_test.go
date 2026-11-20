@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +56,7 @@ func TestFetch(t *testing.T) {
 	if a.Source != domain.SourceBrone || a.ExternalID != "1001@lms.example.test" {
 		t.Errorf("identity = %+v", a)
 	}
-	if a.Title != "Tugas 1 is due" || a.Course != "Basis Data" {
+	if a.Title != "Tugas 1" || a.Course != "Basis Data" {
 		t.Errorf("title/course = %q / %q", a.Title, a.Course)
 	}
 	if a.Description != "Kumpulkan & unggah PDF Maks 10 MB" {
@@ -147,5 +149,58 @@ func TestFetchPropagatesProviderError(t *testing.T) {
 	_, err := brone.New(func(context.Context) (string, error) { return "", want }, wib).Fetch(context.Background())
 	if !errors.Is(err, want) {
 		t.Fatalf("err = %v, want %v", err, want)
+	}
+}
+
+func TestFetchMoodleExport(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "moodle-export.ics"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/calendar")
+		_, _ = w.Write(data)
+	}))
+	defer srv.Close()
+
+	items, err := brone.New(provider(srv.URL), wib, brone.WithHTTPClient(srv.Client())).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []domain.Item{
+		{
+			ExternalID:  "500101@brone.ub.ac.id",
+			Title:       "Laporan Praktikum 3",
+			Course:      "CIF61001",
+			URL:         "https://brone.ub.ac.id/calendar/view.php?view=day&time=1795625940",
+			Description: "kerjakan sesuai panduan https://example.com/panduan",
+			DueAt:       time.Date(2026, 11, 25, 23, 59, 0, 0, wib),
+		},
+		{
+			ExternalID: "500102@brone.ub.ac.id",
+			Title:      "Proposal Proyek",
+			Course:     "COM60002",
+			URL:        "https://brone.ub.ac.id/calendar/view.php?view=day&time=1795798800",
+			DueAt:      time.Date(2026, 11, 28, 0, 0, 0, 0, wib),
+		},
+		{
+			ExternalID:  "500103@brone.ub.ac.id",
+			Title:       "LK 02 - Administrasi Server",
+			Course:      "CIF61233",
+			URL:         "https://brone.ub.ac.id/calendar/view.php?view=day&time=1795842720",
+			Description: "Pengguna dan izin, sistem berkas, proses dan layanan",
+			DueAt:       time.Date(2026, 11, 28, 12, 12, 0, 0, wib),
+		},
+	}
+	if len(items) != len(want) {
+		t.Fatalf("items = %d, want %d", len(items), len(want))
+	}
+	for i, w := range want {
+		got := items[i]
+		if got.ExternalID != w.ExternalID || got.Title != w.Title || got.Course != w.Course ||
+			got.URL != w.URL || got.Description != w.Description || !got.DueAt.Equal(w.DueAt) {
+			t.Errorf("item %d:\n got  %+v\n want %+v", i, got, w)
+		}
 	}
 }

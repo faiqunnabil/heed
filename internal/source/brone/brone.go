@@ -129,20 +129,16 @@ func (s *Source) toItem(ev ical.Event) (domain.Item, bool) {
 		y, m, d := ev.Start.In(s.loc).Date()
 		due = time.Date(y, m, d, 23, 59, 0, 0, s.loc)
 	}
-	title := strings.TrimSpace(ev.Summary)
+	title := cleanTitle(ev.Summary)
 	if title == "" {
 		title = "(tanpa judul)"
-	}
-	course := ""
-	if len(ev.Categories) > 0 {
-		course = ev.Categories[0]
 	}
 	return domain.Item{
 		Source:      domain.SourceBrone,
 		ExternalID:  ev.UID,
 		Title:       title,
-		Course:      course,
-		URL:         ev.URL,
+		Course:      courseCode(ev.Categories),
+		URL:         eventURL(ev),
 		Description: cleanDescription(ev.Description),
 		DueAt:       due,
 	}, true
@@ -156,9 +152,52 @@ func withoutURL(err error) error {
 	return err
 }
 
-var tagRe = regexp.MustCompile(`<[^>]*>`)
+var dueSuffixes = []string{" is due", " closes", " should be completed"}
+
+func cleanTitle(s string) string {
+	s = strings.TrimSpace(s)
+	for _, suffix := range dueSuffixes {
+		if t, ok := strings.CutSuffix(s, suffix); ok && strings.TrimSpace(t) != "" {
+			return strings.TrimSpace(t)
+		}
+	}
+	return s
+}
+
+var yearSuffix = regexp.MustCompile(`_\d{4}$`)
+
+func courseCode(categories []string) string {
+	if len(categories) == 0 {
+		return ""
+	}
+	code, _, _ := strings.Cut(categories[0], "|")
+	return yearSuffix.ReplaceAllString(strings.TrimSpace(code), "")
+}
+
+var moodleUID = regexp.MustCompile(`^(\d+)@([a-z0-9.-]+\.[a-z]{2,})$`)
+
+func eventURL(ev ical.Event) string {
+	if ev.URL != "" {
+		return ev.URL
+	}
+	m := moodleUID.FindStringSubmatch(strings.ToLower(ev.UID))
+	if m == nil {
+		return ""
+	}
+	return fmt.Sprintf("https://%s/calendar/view.php?view=day&time=%d", m[2], ev.Start.Unix())
+}
+
+var (
+	tagRe       = regexp.MustCompile(`<[^>]*>`)
+	footnoteRef = regexp.MustCompile(`\s*\[\d+\]`)
+)
+
+const linksFooter = "\nLinks:\n------"
 
 func cleanDescription(s string) string {
+	if before, _, found := strings.Cut(s, linksFooter); found {
+		s = footnoteRef.ReplaceAllString(before, "")
+	}
 	s = tagRe.ReplaceAllString(s, " ")
 	s = html.UnescapeString(s)
 	s = strings.Join(strings.Fields(s), " ")
