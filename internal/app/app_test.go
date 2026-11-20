@@ -63,7 +63,7 @@ type env struct {
 
 func newEnv(items ...domain.Item) *env {
 	e := &env{clk: clock.NewFake(t0), repo: memory.New(), src: &fakeSource{items: items}}
-	e.sync = app.NewSyncer(e.src, e.repo, e.clk, app.NewHealth(t0), quiet)
+	e.sync = app.NewSyncer(e.src, e.repo, e.repo, e.clk, quiet)
 	return e
 }
 
@@ -201,25 +201,6 @@ func TestSyncKeepsUserDecisionsAndPastItems(t *testing.T) {
 	}
 	if got := e.itemByExt(t, "done").Status; got != domain.StatusDone {
 		t.Errorf("done item status = %s", got)
-	}
-}
-
-func TestSyncFetchErrorIsReportedAndRecorded(t *testing.T) {
-	e := newEnv(feedItem("a", t0.Add(48*time.Hour)))
-	e.run(t)
-	health := app.NewHealth(t0)
-	e.sync = app.NewSyncer(e.src, e.repo, e.clk, health, quiet)
-	e.src.err = errors.New("boom")
-
-	if _, err := e.sync.Run(context.Background()); err == nil {
-		t.Fatal("expected an error")
-	}
-	snap := health.Snapshot()
-	if len(snap.Syncs) != 1 || snap.Syncs[0].OK || snap.Syncs[0].Error == "" {
-		t.Fatalf("health: %+v", snap)
-	}
-	if got := e.itemByExt(t, "a").Status; got != domain.StatusOpen {
-		t.Errorf("a failed fetch must not change data, status = %s", got)
 	}
 }
 

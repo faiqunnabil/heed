@@ -92,3 +92,8 @@ type SyncLog interface {
 	RecentSyncRuns(ctx context.Context, src domain.Source, limit int) ([]SyncRun, error)
 	LastSuccessfulSyncRun(ctx context.Context, src domain.Source) (SyncRun, error)
 }
+
+type Alerter interface {
+	SyncFailing(ctx context.Context, src domain.Source, failures int, cause error) error
+	SyncRecovered(ctx context.Context, src domain.Source, failures int) error
+}

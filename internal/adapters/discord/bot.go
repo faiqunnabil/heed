@@ -39,7 +39,10 @@ type Bot struct {
 	readyOnce sync.Once
 }
 
-var _ ports.Notifier = (*Bot)(nil)
+var (
+	_ ports.Notifier = (*Bot)(nil)
+	_ ports.Alerter  = (*Bot)(nil)
+)
 
 const interactionTimeout = 2500 * time.Millisecond
 
@@ -122,6 +125,32 @@ func (b *Bot) Notify(ctx context.Context, d reminder.Decision) error {
 	}
 	if _, err := b.session.ChannelMessageSendComplex(b.cfg.ChannelID, msg); err != nil {
 		return fmt.Errorf("discord: send reminder: %w", err)
+	}
+	return nil
+}
+
+func (b *Bot) SyncFailing(ctx context.Context, src domain.Source, failures int, cause error) error {
+	return b.sendAlert(ctx, present.SyncFailingAlert(src, failures, cause))
+}
+
+func (b *Bot) SyncRecovered(ctx context.Context, src domain.Source, failures int) error {
+	return b.sendAlert(ctx, present.SyncRecoveredAlert(src, failures))
+}
+
+func (b *Bot) sendAlert(ctx context.Context, text string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	msg := &discordgo.MessageSend{
+		Content:         text,
+		AllowedMentions: &discordgo.MessageAllowedMentions{},
+	}
+	if b.cfg.OwnerID != "" {
+		msg.Content = "<@" + b.cfg.OwnerID + "> " + text
+		msg.AllowedMentions.Users = []string{b.cfg.OwnerID}
+	}
+	if _, err := b.session.ChannelMessageSendComplex(b.cfg.ChannelID, msg, discordgo.WithContext(ctx)); err != nil {
+		return fmt.Errorf("discord: send alert: %w", err)
 	}
 	return nil
 }

@@ -1,0 +1,145 @@
+package app_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"heed/internal/app"
+	"heed/internal/domain"
+)
+
+type alert struct {
+	failing  bool
+	failures int
+}
+
+type fakeAlerter struct {
+	alerts []alert
+	err    error
+}
+
+func (a *fakeAlerter) SyncFailing(_ context.Context, _ domain.Source, failures int, _ error) error {
+	a.alerts = append(a.alerts, alert{failing: true, failures: failures})
+	return a.err
+}
+
+func (a *fakeAlerter) SyncRecovered(_ context.Context, _ domain.Source, failures int) error {
+	a.alerts = append(a.alerts, alert{failures: failures})
+	return a.err
+}
+
+func (e *env) runOutcome(fail bool) {
+	if fail {
+		e.src.err = errors.New("boom")
+	} else {
+		e.src.err = nil
+	}
+	_, _ = e.sync.Run(context.Background())
+	e.clk.Advance(20 * time.Minute)
+}
+
+func TestSyncFailureAlertsOnceAndRecovers(t *testing.T) {
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)))
+	al := &fakeAlerter{}
+	e.sync.SetAlerter(al, 3)
+
+	for _, fail := range []bool{false, true, true} {
+		e.runOutcome(fail)
+	}
+	if len(al.alerts) != 0 {
+		t.Fatalf("alerted before the threshold: %+v", al.alerts)
+	}
+
+	e.runOutcome(true)
+	if len(al.alerts) != 1 || !al.alerts[0].failing || al.alerts[0].failures != 3 {
+		t.Fatalf("third failure must alert once: %+v", al.alerts)
+	}
+
+	e.runOutcome(true)
+	e.runOutcome(true)
+	if len(al.alerts) != 1 {
+		t.Fatalf("further failures must not alert again: %+v", al.alerts)
+	}
+
+	e.runOutcome(false)
+	if len(al.alerts) != 2 || al.alerts[1].failing || al.alerts[1].failures != 5 {
+		t.Fatalf("recovery must be announced with the streak length: %+v", al.alerts)
+	}
+
+	e.runOutcome(false)
+	if len(al.alerts) != 2 {
+		t.Fatalf("a second success must stay silent: %+v", al.alerts)
+	}
+}
+
+func TestSyncRecoveryBelowThresholdIsSilent(t *testing.T) {
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)))
+	al := &fakeAlerter{}
+	e.sync.SetAlerter(al, 3)
+
+	for _, fail := range []bool{true, true, false} {
+		e.runOutcome(fail)
+	}
+	if len(al.alerts) != 0 {
+		t.Fatalf("no alert expected: %+v", al.alerts)
+	}
+}
+
+func TestSyncAlertFailureDoesNotFailSync(t *testing.T) {
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)))
+	e.sync.SetAlerter(&fakeAlerter{err: errors.New("discord down")}, 1)
+	e.src.err = errors.New("boom")
+	if _, err := e.sync.Run(context.Background()); err == nil || err.Error() != "fetch brone: boom" {
+		t.Fatalf("sync error = %v, want the fetch error", err)
+	}
+}
+
+func TestSyncRunsAreRecorded(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)), feedItem("b", t0.Add(72*time.Hour)))
+	e.runOutcome(false)
+	e.runOutcome(true)
+
+	runs, err := e.repo.RecentSyncRuns(ctx, domain.SourceBrone, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 2 {
+		t.Fatalf("runs = %d, want 2", len(runs))
+	}
+	failed, ok := runs[0], runs[1]
+	if failed.OK || failed.Error != "fetch brone: boom" || !failed.At.Equal(t0.Add(20*time.Minute)) {
+		t.Errorf("failed run = %+v", failed)
+	}
+	if !ok.OK || ok.Error != "" || ok.Fetched != 2 || ok.Added != 2 || !ok.At.Equal(t0) {
+		t.Errorf("successful run = %+v", ok)
+	}
+}
+
+func TestHealthSnapshot(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)))
+	health := app.NewHealth(t0, e.repo, domain.SourceBrone)
+
+	snap, err := health.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Sources) != 1 || snap.Sources[0].HasRun || !snap.StartedAt.Equal(t0) {
+		t.Fatalf("empty snapshot = %+v", snap)
+	}
+
+	e.runOutcome(false)
+	e.runOutcome(true)
+	e.runOutcome(true)
+
+	sh, err := health.Source(ctx, domain.SourceBrone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sh.HasRun || sh.Last.OK || sh.FailStreak != 2 || !sh.LastSuccess.Equal(t0) {
+		t.Fatalf("source health = %+v", sh)
+	}
+}

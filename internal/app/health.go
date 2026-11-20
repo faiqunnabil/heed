@@ -1,57 +1,78 @@
 package app
 
 import (
-	"sort"
-	"sync"
+	"context"
+	"errors"
 	"time"
 
 	"heed/internal/domain"
+	"heed/internal/ports"
 )
 
-type SyncStatus struct {
-	Source domain.Source
-	At     time.Time
-	OK     bool
-	Error  string
-	Report SyncReport
+const streakWindow = 100
+
+type SourceHealth struct {
+	Source      domain.Source
+	Last        ports.SyncRun
+	HasRun      bool
+	LastSuccess time.Time
+	FailStreak  int
 }
 
 type HealthSnapshot struct {
 	StartedAt time.Time
-	Syncs     []SyncStatus
+	Sources   []SourceHealth
 }
 
 type Health struct {
-	mu      sync.RWMutex
 	started time.Time
-	syncs   map[domain.Source]SyncStatus
+	runs    ports.SyncLog
+	sources []domain.Source
 }
 
-func NewHealth(started time.Time) *Health {
-	return &Health{started: started, syncs: map[domain.Source]SyncStatus{}}
+func NewHealth(started time.Time, runs ports.SyncLog, sources ...domain.Source) *Health {
+	return &Health{started: started, runs: runs, sources: sources}
 }
 
-func (h *Health) RecordSync(r SyncReport, err error) {
-	st := SyncStatus{Source: r.Source, At: r.At, OK: err == nil, Report: r}
+func (h *Health) Source(ctx context.Context, src domain.Source) (SourceHealth, error) {
+	recent, err := h.runs.RecentSyncRuns(ctx, src, streakWindow)
 	if err != nil {
-		msg := err.Error()
-		if rs := []rune(msg); len(rs) > 300 {
-			msg = string(rs[:299]) + "…"
-		}
-		st.Error = msg
+		return SourceHealth{}, err
 	}
-	h.mu.Lock()
-	h.syncs[r.Source] = st
-	h.mu.Unlock()
+	sh := SourceHealth{Source: src, FailStreak: failStreak(recent)}
+	if len(recent) == 0 {
+		return sh, nil
+	}
+	sh.Last, sh.HasRun = recent[0], true
+	ok, err := h.runs.LastSuccessfulSyncRun(ctx, src)
+	switch {
+	case err == nil:
+		sh.LastSuccess = ok.At
+	case !errors.Is(err, domain.ErrNotFound):
+		return SourceHealth{}, err
+	}
+	return sh, nil
 }
 
-func (h *Health) Snapshot() HealthSnapshot {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
+func (h *Health) Snapshot(ctx context.Context) (HealthSnapshot, error) {
 	snap := HealthSnapshot{StartedAt: h.started}
-	for _, s := range h.syncs {
-		snap.Syncs = append(snap.Syncs, s)
+	for _, src := range h.sources {
+		sh, err := h.Source(ctx, src)
+		if err != nil {
+			return HealthSnapshot{}, err
+		}
+		snap.Sources = append(snap.Sources, sh)
 	}
-	sort.Slice(snap.Syncs, func(i, j int) bool { return snap.Syncs[i].Source < snap.Syncs[j].Source })
-	return snap
+	return snap, nil
+}
+
+func failStreak(newestFirst []ports.SyncRun) int {
+	n := 0
+	for _, r := range newestFirst {
+		if r.OK {
+			break
+		}
+		n++
+	}
+	return n
 }

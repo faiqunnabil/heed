@@ -45,6 +45,9 @@ support are planned.
   is less than 2 hours away. Deferred reminders are never dropped.
 - **Deadline changes.** When a lecturer moves a deadline, reminders are re-armed against the new
   date.
+- **Sync monitoring.** Every sync is recorded. After three consecutive failures (configurable),
+  the owner gets one alert with a concrete fix, such as regenerating the calendar URL, and a short
+  notice once syncing recovers.
 - **Encrypted secrets.** Credentials are stored with AES-256-GCM. The key lives only in the
   environment and never in the database.
 - **Single-owner access.** The bot serves one channel and, optionally, one Discord user. Everyone
@@ -144,7 +147,7 @@ its most urgent offset, so several messages may arrive at once.
 | Command | Description |
 |---|---|
 | `/tugas [rentang]` | Upcoming assignments for the next 7 days (default), 30 days, or all |
-| `/status` | Version, uptime, time zone, open assignments, and last sync result |
+| `/status` | Version, uptime, time zone, open assignments, last sync, last success, and failure streak |
 | `/ping` | Liveness check |
 
 ### CLI
@@ -174,6 +177,7 @@ reported in a single message. See [.env.example](.env.example) for the annotated
 | `HEED_QUIET_HOURS` | No | `23:00-06:00` |
 | `HEED_QUIET_URGENT_WITHIN` | No | `2h` |
 | `HEED_SYNC_INTERVAL` | No | `20m` (minimum `5m`) |
+| `HEED_FAILURE_NOTIFY_AFTER` | No | `3` |
 | `HEED_REMINDER_INTERVAL` | No | `1m` |
 | `HEED_LOG_LEVEL` | No | `info` |
 | `HEED_LOG_FORMAT` | No | `text` |

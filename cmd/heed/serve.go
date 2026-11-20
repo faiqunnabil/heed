@@ -51,6 +51,7 @@ func cmdServe(stderr io.Writer) error {
 		return err
 	}
 	defer func() { _ = bot.Close() }()
+	rt.syncer.SetAlerter(bot, cfg.NotifyAfter)
 
 	reminders := app.NewReminders(rt.db, rt.db, bot, cfg.ReminderPolicy(), rt.clock, log)
 

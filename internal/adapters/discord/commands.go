@@ -8,6 +8,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"heed/internal/app"
 	"heed/internal/present"
 )
 
@@ -99,19 +100,19 @@ func (b *Bot) cmdTugas(ctx context.Context, i *discordgo.InteractionCreate, data
 
 func (b *Bot) cmdStatus(ctx context.Context, i *discordgo.InteractionCreate) {
 	now := b.deps.Clock.Now()
-	snap := b.deps.Health.Snapshot()
-
-	var sync strings.Builder
-	if len(snap.Syncs) == 0 {
-		sync.WriteString("⏳ Belum ada sinkronisasi")
+	snap, err := b.deps.Health.Snapshot(ctx)
+	if err != nil {
+		b.reply(i, b.userMessage(err), true)
+		return
 	}
-	for _, s := range snap.Syncs {
-		if s.OK {
-			fmt.Fprintf(&sync, "✅ **%s**: %s lalu · %d item", s.Source, present.Duration(now.Sub(s.At)), s.Report.Fetched)
-		} else {
-			fmt.Fprintf(&sync, "❌ **%s**: gagal %s lalu\n`%s`", s.Source, present.Duration(now.Sub(s.At)), present.Truncate(s.Error, 200))
-		}
-		sync.WriteString("\n")
+
+	lines := make([]string, 0, len(snap.Sources))
+	for _, sh := range snap.Sources {
+		lines = append(lines, syncLine(sh, now))
+	}
+	sync := strings.Join(lines, "\n")
+	if sync == "" {
+		sync = "⏳ Belum ada sinkronisasi"
 	}
 
 	open := "?"
@@ -127,7 +128,24 @@ func (b *Bot) cmdStatus(ctx context.Context, i *discordgo.InteractionCreate) {
 			{Name: "Aktif sejak", Value: present.Duration(now.Sub(snap.StartedAt)), Inline: true},
 			{Name: "Zona waktu", Value: b.deps.Location.String(), Inline: true},
 			{Name: "Tugas terbuka", Value: open, Inline: true},
-			{Name: "Sinkronisasi", Value: strings.TrimSpace(sync.String())},
+			{Name: "Sinkronisasi", Value: sync},
 		},
 	}, true)
+}
+
+func syncLine(sh app.SourceHealth, now time.Time) string {
+	name := present.SourceName(sh.Source)
+	if !sh.HasRun {
+		return fmt.Sprintf("⏳ **%s**: belum pernah disinkronkan", name)
+	}
+	ago := present.Duration(now.Sub(sh.Last.At))
+	if sh.Last.OK {
+		return fmt.Sprintf("✅ **%s**: %s lalu · %s", name, ago, present.SyncCounts(sh.Last))
+	}
+	last := "belum pernah berhasil"
+	if !sh.LastSuccess.IsZero() {
+		last = "terakhir berhasil " + present.Duration(now.Sub(sh.LastSuccess)) + " lalu"
+	}
+	return fmt.Sprintf("❌ **%s**: gagal %d kali berturut-turut · %s\n%s",
+		name, sh.FailStreak, last, present.Code(present.Truncate(sh.Last.Error, 200)))
 }

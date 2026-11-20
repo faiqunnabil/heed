@@ -38,6 +38,7 @@ const (
 	EnvLogLevel         = "HEED_LOG_LEVEL"
 	EnvLogFormat        = "HEED_LOG_FORMAT"
 	EnvBroneICalURL     = "HEED_BRONE_ICAL_URL"
+	EnvFailureNotify    = "HEED_FAILURE_NOTIFY_AFTER"
 )
 
 type Config struct {
@@ -47,6 +48,7 @@ type Config struct {
 	EncryptionKey []byte
 	Reminder      Reminder
 	SyncInterval  time.Duration
+	NotifyAfter   int
 	Log           Log
 	BroneICalURL  string
 }
@@ -126,6 +128,7 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 	c.Reminder.UrgentWithin = parseDurationVar(get(EnvQuietUrgent, "2h"), EnvQuietUrgent, 0, 24*time.Hour, &errs)
 	c.Reminder.TickInterval = parseDurationVar(get(EnvReminderTick, "1m"), EnvReminderTick, 10*time.Second, 10*time.Minute, &errs)
 	c.SyncInterval = parseDurationVar(get(EnvSyncInterval, "20m"), EnvSyncInterval, 5*time.Minute, 24*time.Hour, &errs)
+	c.NotifyAfter = parseIntVar(get(EnvFailureNotify, "3"), EnvFailureNotify, 1, 100, &errs)
 
 	switch strings.ToLower(get(EnvLogLevel, "info")) {
 	case "debug":
@@ -280,4 +283,15 @@ func parseClock(s string) (time.Duration, error) {
 		return 0, fmt.Errorf("invalid time %q (use HH:MM)", s)
 	}
 	return time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute, nil
+}
+
+func parseIntVar(s, name string, lo, hi int, errs *[]error) int {
+	n, err := strconv.Atoi(s)
+	switch {
+	case err != nil:
+		*errs = append(*errs, fmt.Errorf("%s: invalid number %q", name, s))
+	case n < lo || n > hi:
+		*errs = append(*errs, fmt.Errorf("%s: must be between %d and %d", name, lo, hi))
+	}
+	return n
 }

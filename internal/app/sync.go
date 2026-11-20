@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"heed/internal/clock"
@@ -25,53 +26,112 @@ type SyncReport struct {
 }
 
 type Syncer struct {
-	src    ports.Source
-	repo   ports.ItemRepository
-	clock  clock.Clock
-	health *Health
-	log    *slog.Logger
+	src   ports.Source
+	repo  ports.ItemRepository
+	runs  ports.SyncLog
+	clock clock.Clock
+	log   *slog.Logger
+
+	mu         sync.Mutex
+	alerter    ports.Alerter
+	alertAfter int
 }
 
-func NewSyncer(src ports.Source, repo ports.ItemRepository, clk clock.Clock, health *Health, log *slog.Logger) *Syncer {
+func NewSyncer(src ports.Source, repo ports.ItemRepository, runs ports.SyncLog, clk clock.Clock, log *slog.Logger) *Syncer {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Syncer{src: src, repo: repo, clock: clk, health: health, log: log}
+	return &Syncer{src: src, repo: repo, runs: runs, clock: clk, log: log}
+}
+
+func (s *Syncer) SetAlerter(a ports.Alerter, after int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.alerter, s.alertAfter = a, after
 }
 
 func (s *Syncer) Run(ctx context.Context) (SyncReport, error) {
-	now := s.clock.Now()
-	rep := SyncReport{Source: s.src.Name(), At: now}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
-	fail := func(err error) (SyncReport, error) {
-		if s.health != nil {
-			s.health.RecordSync(rep, err)
-		}
-		return rep, err
+	start := s.clock.Now()
+	rep, err := s.sync(ctx, start)
+	s.record(ctx, start, rep, err)
+	if err == nil {
+		s.log.Info("sync finished", "source", rep.Source, "fetched", rep.Fetched,
+			"added", rep.Added, "updated", rep.Updated, "reopened", rep.Reopened,
+			"removed", rep.Removed, "ignored", rep.Ignored)
 	}
+	return rep, err
+}
 
+func (s *Syncer) sync(ctx context.Context, now time.Time) (SyncReport, error) {
+	rep := SyncReport{Source: s.src.Name(), At: now}
 	fetched, err := s.src.Fetch(ctx)
 	if err != nil {
-		return fail(fmt.Errorf("fetch %s: %w", s.src.Name(), err))
+		return rep, fmt.Errorf("fetch %s: %w", s.src.Name(), err)
 	}
 	existing, err := s.repo.ListBySource(ctx, s.src.Name())
 	if err != nil {
-		return fail(fmt.Errorf("list %s items: %w", s.src.Name(), err))
+		return rep, fmt.Errorf("list %s items: %w", s.src.Name(), err)
 	}
-
 	plan, rep := planSync(now, s.src.Name(), existing, fetched)
 	if !plan.Empty() {
 		if err := s.repo.Apply(ctx, plan); err != nil {
-			return fail(fmt.Errorf("apply %s changes: %w", s.src.Name(), err))
+			return rep, fmt.Errorf("apply %s changes: %w", s.src.Name(), err)
 		}
 	}
-	if s.health != nil {
-		s.health.RecordSync(rep, nil)
-	}
-	s.log.Info("sync finished", "source", rep.Source, "fetched", rep.Fetched,
-		"added", rep.Added, "updated", rep.Updated, "reopened", rep.Reopened,
-		"removed", rep.Removed, "ignored", rep.Ignored)
 	return rep, nil
+}
+
+func (s *Syncer) record(ctx context.Context, start time.Time, rep SyncReport, runErr error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+
+	src := s.src.Name()
+	recent, streakErr := s.runs.RecentSyncRuns(ctx, src, streakWindow)
+	prev := failStreak(recent)
+
+	run := ports.SyncRun{
+		Source: src, At: start, Duration: s.clock.Now().Sub(start), OK: runErr == nil,
+		Fetched: rep.Fetched, Added: rep.Added, Updated: rep.Updated,
+		Reopened: rep.Reopened, Removed: rep.Removed, Ignored: rep.Ignored,
+	}
+	if runErr != nil {
+		run.Error = truncateRunes(runErr.Error(), 300)
+	}
+	if err := s.runs.RecordSyncRun(ctx, run); err != nil {
+		s.log.Warn("recording sync run failed", "source", src, "error", err)
+		return
+	}
+	if streakErr != nil {
+		s.log.Warn("reading sync history failed", "source", src, "error", streakErr)
+		return
+	}
+	s.alert(ctx, src, prev, runErr)
+}
+
+func (s *Syncer) alert(ctx context.Context, src domain.Source, prev int, runErr error) {
+	if s.alerter == nil || s.alertAfter <= 0 {
+		return
+	}
+	var err error
+	switch {
+	case runErr != nil && prev+1 == s.alertAfter:
+		err = s.alerter.SyncFailing(ctx, src, prev+1, runErr)
+	case runErr == nil && prev >= s.alertAfter:
+		err = s.alerter.SyncRecovered(ctx, src, prev)
+	}
+	if err != nil {
+		s.log.Warn("sync alert failed", "source", src, "error", err)
+	}
+}
+
+func truncateRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
 }
 
 func planSync(now time.Time, src domain.Source, existing, fetched []domain.Item) (ports.ChangeSet, SyncReport) {

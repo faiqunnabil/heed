@@ -48,9 +48,9 @@ func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runt
 	rt := &runtime{cfg: cfg, log: log, clock: clk, db: db}
 	rt.vault = secrets.NewVault(box, db, clk)
 	rt.brone = brone.New(rt.broneURL, cfg.Timezone, brone.WithUserAgent("heed/"+version))
-	rt.health = app.NewHealth(clk.Now())
+	rt.health = app.NewHealth(clk.Now(), db, domain.SourceBrone)
 	rt.tasks = app.NewTasks(db, clk)
-	rt.syncer = app.NewSyncer(rt.brone, db, clk, rt.health, log)
+	rt.syncer = app.NewSyncer(rt.brone, db, db, clk, log)
 	return rt, nil
 }
 

@@ -40,6 +40,9 @@ func TestLoadDefaults(t *testing.T) {
 	if !c.Reminder.Quiet.Enabled || c.Reminder.Quiet.Start != 23*time.Hour || c.Reminder.Quiet.End != 6*time.Hour {
 		t.Errorf("quiet = %+v", c.Reminder.Quiet)
 	}
+	if c.NotifyAfter != 3 {
+		t.Errorf("notify after = %d", c.NotifyAfter)
+	}
 	if c.SyncInterval != 20*time.Minute || c.Reminder.TickInterval != time.Minute {
 		t.Errorf("intervals = %v / %v", c.SyncInterval, c.Reminder.TickInterval)
 	}
@@ -53,12 +56,13 @@ func TestLoadReportsAllProblems(t *testing.T) {
 		config.EnvTimezone:        "Mars/Olympus",
 		config.EnvReminderOffsets: "banana",
 		config.EnvSyncInterval:    "1s",
+		config.EnvFailureNotify:   "0",
 	}), config.ModeServe)
 	if err == nil {
 		t.Fatal("expected an error")
 	}
 	for _, want := range []string{
-		config.EnvTimezone, config.EnvReminderOffsets, config.EnvSyncInterval,
+		config.EnvTimezone, config.EnvReminderOffsets, config.EnvSyncInterval, config.EnvFailureNotify,
 		config.EnvEncryptionKey, config.EnvDiscordToken, config.EnvDiscordChannelID,
 	} {
 		if !strings.Contains(err.Error(), want) {
