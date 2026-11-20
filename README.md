@@ -13,8 +13,8 @@ Universitas Brawijaya, and pushes timely reminders to a private Discord channel.
 their own instance with their own bot, database, and encryption key, so no credentials are ever
 shared with a third party. Brone access uses the Moodle calendar export URL, never a password.
 
-The bot interface is in Indonesian. Schedule, attendance, and Google Calendar support are planned;
-see the [roadmap](docs/roadmap.md).
+The bot interface is in Indonesian. Class schedules, attendance reminders, and Google Calendar
+support are planned.
 
 > Independent project, not affiliated with Universitas Brawijaya.
 
@@ -30,7 +30,6 @@ see the [roadmap](docs/roadmap.md).
 - [Project structure](#project-structure)
 - [Technical overview](#technical-overview)
 - [Development](#development)
-- [Documentation](#documentation)
 - [License](#license)
 
 ## Features
@@ -62,8 +61,7 @@ Brone (iCal)  ──►  sync every ~20 minutes  ──►  SQLite
 ```
 
 The reminder engine is a pure function of its inputs. Delivery follows record, send, and roll back
-on failure, so a Discord outage never loses a reminder and a restart never duplicates one. See
-[docs/architecture.md](docs/architecture.md) for the full design.
+on failure, so a Discord outage never loses a reminder and a restart never duplicates one.
 
 ## Getting started
 
@@ -223,7 +221,6 @@ heed/
 │   ├── store/sqlite/         SQLite store with embedded migrations
 │   ├── store/memory/         In-memory store for tests
 │   └── adapters/discord/     Slash commands, buttons, notifications
-├── docs/                     PRD, architecture, ADRs, roadmap, first-run checklist
 ├── Dockerfile                Multi-stage build to a distroless image
 ├── docker-compose.yml        Single-instance deployment
 ├── Makefile                  Build, test, and check targets
@@ -259,17 +256,6 @@ and a Docker build with a smoke test on every pull request.
 Contributions follow a branch-per-change workflow: topic branches (`feat/`, `fix/`, `docs/`,
 `refactor/`, `chore/`) open pull requests into `dev`, and commits use
 [Conventional Commits](https://www.conventionalcommits.org/).
-
-## Documentation
-
-| Document | Contents |
-|---|---|
-| [Product requirements](docs/PRD.md) | Goals, requirements, roadmap, risks, and open decisions |
-| [Architecture](docs/architecture.md) | Package map, data flows, and reminder rules |
-| [Architecture decisions](docs/adr) | ADRs 0001–0005 |
-| [Roadmap](docs/roadmap.md) | Milestones M0–M10 and feature backlog |
-| [First-run checklist](docs/first-run.md) | End-to-end verification on a real Discord server |
-| [Agent design](docs/agent.md) | Planned `/ask` agent and MCP server |
 
 ## License
 
