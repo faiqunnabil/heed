@@ -210,3 +210,13 @@ type InvalidSettingError struct {
 func (e *InvalidSettingError) Error() string { return e.Key + ": " + e.Err.Error() }
 
 func (e *InvalidSettingError) Unwrap() error { return e.Err }
+
+type PolicySource interface {
+	Policy(ctx context.Context) (reminder.Policy, error)
+}
+
+type StaticPolicy reminder.Policy
+
+func (p StaticPolicy) Policy(context.Context) (reminder.Policy, error) {
+	return reminder.Policy(p), nil
+}

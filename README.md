@@ -45,6 +45,9 @@ support are planned.
   is less than 2 hours away. Deferred reminders are never dropped.
 - **Deadline changes.** When a lecturer moves a deadline, reminders are re-armed against the new
   date.
+- **Settings from Discord.** Reminder offsets, quiet hours, the brief, and owner mentions can be
+  changed with `/pengaturan` and take effect without a restart. Stored values override the
+  environment defaults.
 - **Sync monitoring.** Every sync is recorded. After three consecutive failures (configurable),
   the owner gets one alert with a concrete fix, such as regenerating the calendar URL, and a short
   notice once syncing recovers.
@@ -149,6 +152,7 @@ its most urgent offset, so several messages may arrive at once.
 | `/tugas [rentang]` | Upcoming assignments for the next 7 days (default), 30 days, or all |
 | `/status` | Version, uptime, time zone, open assignments, last sync, last success, and failure streak |
 | `/sinkron` | Sync from Brone now |
+| `/pengaturan lihat\|pengingat\|jam-tenang\|brief\|mention\|reset` | View or change settings |
 | `/bantuan` | Command list and enabled data sources |
 | `/ping` | Liveness check |
 
@@ -165,7 +169,9 @@ its most urgent offset, so several messages may arrive at once.
 ## Configuration
 
 All configuration is read from environment variables and validated at startup; every problem is
-reported in a single message. See [.env.example](.env.example) for the annotated list.
+reported in a single message. See [.env.example](.env.example) for the annotated list. Values
+changed with `/pengaturan` are stored in the database and take precedence; `/pengaturan reset`
+restores the environment defaults.
 
 | Variable | Required | Default |
 |---|---|---|

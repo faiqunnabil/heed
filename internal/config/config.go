@@ -81,15 +81,6 @@ type Log struct {
 
 func (c Config) DBPath() string { return filepath.Join(c.DataDir, "heed.db") }
 
-func (c Config) ReminderPolicy() reminder.Policy {
-	return reminder.Policy{
-		Offsets:      c.Reminder.Offsets,
-		Quiet:        c.Reminder.Quiet,
-		UrgentWithin: c.Reminder.UrgentWithin,
-		Location:     c.Timezone,
-	}
-}
-
 func (l Log) NewLogger(w io.Writer) *slog.Logger {
 	opts := &slog.HandlerOptions{Level: l.Level}
 	if l.JSON {

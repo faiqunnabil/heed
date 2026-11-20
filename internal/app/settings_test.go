@@ -121,3 +121,23 @@ func TestSettingsIgnoreCorruptStoredValues(t *testing.T) {
 		t.Fatalf("corrupt value must fall back to the default: %+v", st)
 	}
 }
+
+func TestRemindersPickUpSettingsWithoutRestart(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(feedItem("a", t0.Add(30*time.Hour)))
+	e.run(t)
+	svc := newSettings(e.repo)
+	n := &fakeNotifier{}
+	rem := app.NewReminders(e.repo, e.repo, n, svc, e.clk, quiet)
+
+	if sent, err := rem.Tick(ctx); err != nil || sent != 1 {
+		t.Fatalf("tick with defaults: sent=%d err=%v", sent, err)
+	}
+	if err := svc.Set(ctx, app.KeyOffsets, "29h"); err != nil {
+		t.Fatal(err)
+	}
+	e.clk.Advance(time.Hour)
+	if sent, err := rem.Tick(ctx); err != nil || sent != 1 || n.calls[1].Offset != 29*time.Hour {
+		t.Fatalf("tick after changing offsets: sent=%d err=%v calls=%+v", sent, err, n.calls)
+	}
+}

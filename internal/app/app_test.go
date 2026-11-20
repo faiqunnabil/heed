@@ -125,7 +125,7 @@ func TestSyncUpdatesContentAndRearmsRemindersWhenDueChanges(t *testing.T) {
 	e.run(t)
 
 	n := &fakeNotifier{}
-	rem := app.NewReminders(e.repo, e.repo, n, policy, e.clk, quiet)
+	rem := app.NewReminders(e.repo, e.repo, n, app.StaticPolicy(policy), e.clk, quiet)
 	if sent, err := rem.Tick(ctx); err != nil || sent != 1 {
 		t.Fatalf("tick: sent=%d err=%v", sent, err)
 	}
@@ -206,7 +206,7 @@ func TestSyncKeepsUserDecisionsAndPastItems(t *testing.T) {
 
 func newReminders(e *env) (*app.Reminders, *fakeNotifier) {
 	n := &fakeNotifier{}
-	return app.NewReminders(e.repo, e.repo, n, policy, e.clk, quiet), n
+	return app.NewReminders(e.repo, e.repo, n, app.StaticPolicy(policy), e.clk, quiet), n
 }
 
 func TestRemindersFireOncePerOffset(t *testing.T) {
@@ -276,7 +276,7 @@ func TestRemindersRollBackEvenWhenContextIsCancelledMidDelivery(t *testing.T) {
 	e.run(t)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	rem := app.NewReminders(e.repo, e.repo, &cancellingNotifier{cancel: cancel}, policy, e.clk, quiet)
+	rem := app.NewReminders(e.repo, e.repo, &cancellingNotifier{cancel: cancel}, app.StaticPolicy(policy), e.clk, quiet)
 	if _, err := rem.Tick(ctx); err == nil {
 		t.Fatal("expected the delivery to fail")
 	}

@@ -48,9 +48,39 @@ func commands() []*discordgo.ApplicationCommand {
 			Description: "Sinkronkan tugas dari Brone sekarang",
 		},
 		{
+			Name:        "pengaturan",
+			Description: "Lihat atau ubah pengaturan",
+			Options:     settingsOptions(),
+		},
+		{
 			Name:        "bantuan",
 			Description: "Daftar perintah dan fitur yang aktif",
 		},
+	}
+}
+
+func settingsOptions() []*discordgo.ApplicationCommandOption {
+	sub := func(name, desc string, opts ...*discordgo.ApplicationCommandOption) *discordgo.ApplicationCommandOption {
+		return &discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionSubCommand, Name: name, Description: desc, Options: opts}
+	}
+	text := func(name, desc string, required bool) *discordgo.ApplicationCommandOption {
+		return &discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionString, Name: name, Description: desc, Required: required}
+	}
+	flag := func(name, desc string, required bool) *discordgo.ApplicationCommandOption {
+		return &discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionBoolean, Name: name, Description: desc, Required: required}
+	}
+	return []*discordgo.ApplicationCommandOption{
+		sub("lihat", "Tampilkan pengaturan saat ini"),
+		sub("pengingat", "Atur kapan pengingat dikirim sebelum tenggat",
+			text("offset", "Contoh: 3d,1d,3h (d = hari, h = jam, m = menit)", true)),
+		sub("jam-tenang", "Atur jam tenang",
+			text("rentang", "Contoh: 23:00-06:00, atau off", true)),
+		sub("brief", "Atur brief pagi",
+			text("jam", "Contoh: 06:30, atau off", false),
+			flag("selalu", "Tetap kirim walau tidak ada tugas", false)),
+		sub("mention", "Mention pemilik di pengingat",
+			flag("aktif", "Aktifkan mention", true)),
+		sub("reset", "Kembalikan semua pengaturan ke bawaan"),
 	}
 }
 
@@ -65,6 +95,8 @@ func (b *Bot) handleCommand(ctx context.Context, i *discordgo.InteractionCreate)
 		b.cmdTugas(ctx, i, data)
 	case "sinkron":
 		b.cmdSinkron(ctx, i)
+	case "pengaturan":
+		b.cmdPengaturan(ctx, i, data)
 	case "bantuan":
 		b.cmdBantuan(i)
 	default:
@@ -213,4 +245,68 @@ func (b *Bot) cmdBantuan(i *discordgo.InteractionCreate) {
 		},
 		Footer: &discordgo.MessageEmbedFooter{Text: "Heed " + b.deps.Version},
 	}, true)
+}
+
+func (b *Bot) cmdPengaturan(ctx context.Context, i *discordgo.InteractionCreate, data discordgo.ApplicationCommandInteractionData) {
+	if len(data.Options) == 0 {
+		b.reply(i, "Pilih salah satu subperintah.", true)
+		return
+	}
+	sub := data.Options[0]
+	opts := map[string]*discordgo.ApplicationCommandInteractionDataOption{}
+	for _, o := range sub.Options {
+		opts[o.Name] = o
+	}
+
+	var err error
+	title := "⚙️ Pengaturan"
+	switch sub.Name {
+	case "lihat":
+	case "pengingat":
+		err = b.deps.Settings.Set(ctx, app.KeyOffsets, opts["offset"].StringValue())
+	case "jam-tenang":
+		err = b.deps.Settings.Set(ctx, app.KeyQuietHours, opts["rentang"].StringValue())
+	case "brief":
+		if o, ok := opts["jam"]; ok {
+			err = b.deps.Settings.Set(ctx, app.KeyBriefTime, o.StringValue())
+		}
+		if o, ok := opts["selalu"]; ok && err == nil {
+			err = b.deps.Settings.Set(ctx, app.KeyBriefAlways, onOff(o.BoolValue()))
+		}
+		if len(opts) == 0 {
+			b.reply(i, "Isi `jam` atau `selalu`.", true)
+			return
+		}
+	case "mention":
+		err = b.deps.Settings.Set(ctx, app.KeyMention, onOff(opts["aktif"].BoolValue()))
+	case "reset":
+		err = b.deps.Settings.Reset(ctx)
+		title = "⚙️ Pengaturan dikembalikan ke bawaan"
+	default:
+		b.reply(i, "Subperintah tidak dikenal.", true)
+		return
+	}
+	if err != nil {
+		b.reply(i, b.userMessage(err), true)
+		return
+	}
+	if sub.Name != "lihat" && sub.Name != "reset" {
+		title = "✅ Pengaturan disimpan"
+	}
+
+	st, err := b.deps.Settings.Current(ctx)
+	if err != nil {
+		b.reply(i, b.userMessage(err), true)
+		return
+	}
+	embed := cardEmbed(present.Card{Title: title, Fields: present.SettingsView(st)})
+	embed.Footer = &discordgo.MessageEmbedFooter{Text: "Berlaku mulai pengecekan berikutnya, tanpa restart."}
+	b.replyEmbed(i, embed, true)
+}
+
+func onOff(v bool) string {
+	if v {
+		return "on"
+	}
+	return "off"
 }

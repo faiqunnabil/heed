@@ -27,6 +27,7 @@ type Deps struct {
 	Tasks    *app.Tasks
 	Health   *app.Health
 	Syncer   SyncRunner
+	Settings *app.SettingsService
 	Clock    clock.Clock
 	Location *time.Location
 	Version  string
@@ -107,31 +108,49 @@ func (b *Bot) Notify(ctx context.Context, d reminder.Decision) error {
 		return err
 	}
 	card := present.ReminderCard(d, b.deps.Location)
+	embed := cardEmbed(card)
+	embed.Timestamp = d.At.UTC().Format(time.RFC3339)
+
+	msg := &discordgo.MessageSend{
+		Embeds:          []*discordgo.MessageEmbed{embed},
+		Components:      buttons(card.ItemID),
+		AllowedMentions: &discordgo.MessageAllowedMentions{},
+	}
+	if b.cfg.OwnerID != "" && b.mentionOwner(ctx) {
+		msg.Content = "<@" + b.cfg.OwnerID + ">"
+		msg.AllowedMentions.Users = []string{b.cfg.OwnerID}
+	}
+	if _, err := b.session.ChannelMessageSendComplex(b.cfg.ChannelID, msg, discordgo.WithContext(ctx)); err != nil {
+		return fmt.Errorf("discord: send reminder: %w", err)
+	}
+	return nil
+}
+
+func (b *Bot) mentionOwner(ctx context.Context) bool {
+	if b.deps.Settings == nil {
+		return true
+	}
+	st, err := b.deps.Settings.Current(ctx)
+	if err != nil {
+		b.log.Warn("loading settings failed, mentioning owner", "error", err)
+		return true
+	}
+	return st.Mention
+}
+
+func cardEmbed(card present.Card) *discordgo.MessageEmbed {
 	embed := &discordgo.MessageEmbed{
 		Title:       card.Title,
 		Description: card.Description,
 		Color:       levelColor(card.Level),
-		Timestamp:   d.At.UTC().Format(time.RFC3339),
 	}
-	if strings.HasPrefix(card.URL, "https://") || strings.HasPrefix(card.URL, "http://") {
+	if strings.HasPrefix(card.URL, "https://") {
 		embed.URL = card.URL
 	}
 	for _, f := range card.Fields {
 		embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{Name: f.Name, Value: f.Value, Inline: f.Inline})
 	}
-
-	msg := &discordgo.MessageSend{
-		Embeds:     []*discordgo.MessageEmbed{embed},
-		Components: buttons(card.ItemID),
-	}
-	if b.cfg.OwnerID != "" {
-		msg.Content = "<@" + b.cfg.OwnerID + ">"
-		msg.AllowedMentions = &discordgo.MessageAllowedMentions{Users: []string{b.cfg.OwnerID}}
-	}
-	if _, err := b.session.ChannelMessageSendComplex(b.cfg.ChannelID, msg); err != nil {
-		return fmt.Errorf("discord: send reminder: %w", err)
-	}
-	return nil
+	return embed
 }
 
 func (b *Bot) SyncFailing(ctx context.Context, src domain.Source, failures int, cause error) error {
@@ -273,6 +292,10 @@ func (b *Bot) userMessage(err error) string {
 		return "Tugas ini sudah tidak aktif."
 	case errors.Is(err, app.ErrTooCloseToDeadline):
 		return "Tenggatnya sudah terlalu dekat untuk ditunda."
+	}
+	var invalid *app.InvalidSettingError
+	if errors.As(err, &invalid) {
+		return "Nilai tidak valid. " + present.SettingExample(invalid.Key)
 	}
 	b.log.Error("interaction failed", "error", err)
 	return "Terjadi kesalahan. Coba lagi sebentar lagi."

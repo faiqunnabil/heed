@@ -18,15 +18,16 @@ import (
 )
 
 type runtime struct {
-	cfg    config.Config
-	log    *slog.Logger
-	clock  clock.Clock
-	db     *sqlite.DB
-	vault  *secrets.Vault
-	brone  *brone.Source
-	health *app.Health
-	tasks  *app.Tasks
-	syncer *app.Syncer
+	cfg      config.Config
+	log      *slog.Logger
+	clock    clock.Clock
+	db       *sqlite.DB
+	vault    *secrets.Vault
+	brone    *brone.Source
+	health   *app.Health
+	tasks    *app.Tasks
+	syncer   *app.Syncer
+	settings *app.SettingsService
 }
 
 func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runtime, error) {
@@ -51,6 +52,7 @@ func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runt
 	rt.health = app.NewHealth(clk.Now(), db, domain.SourceBrone)
 	rt.tasks = app.NewTasks(db, clk)
 	rt.syncer = app.NewSyncer(rt.brone, db, db, clk, log)
+	rt.settings = app.NewSettingsService(db, app.DefaultSettings(cfg), clk, log)
 	return rt, nil
 }
 

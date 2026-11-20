@@ -16,13 +16,13 @@ type Reminders struct {
 	repo     ports.ItemRepository
 	log      ports.ReminderLog
 	notifier ports.Notifier
-	policy   reminder.Policy
+	policy   PolicySource
 	clock    clock.Clock
 	logger   *slog.Logger
 }
 
 func NewReminders(repo ports.ItemRepository, log ports.ReminderLog, notifier ports.Notifier,
-	policy reminder.Policy, clk clock.Clock, logger *slog.Logger) *Reminders {
+	policy PolicySource, clk clock.Clock, logger *slog.Logger) *Reminders {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -42,7 +42,12 @@ func (r *Reminders) Tick(ctx context.Context) (int, error) {
 
 	var errs []error
 	delivered := 0
-	for _, d := range reminder.Evaluate(r.policy, now, items, sent) {
+	policy, err := r.policy.Policy(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("load reminder policy: %w", err)
+	}
+
+	for _, d := range reminder.Evaluate(policy, now, items, sent) {
 		if err := r.deliver(ctx, d, now); err != nil {
 			errs = append(errs, fmt.Errorf("item %d: %w", d.Item.ID, err))
 			continue

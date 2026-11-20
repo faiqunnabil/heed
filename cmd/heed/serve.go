@@ -40,6 +40,7 @@ func cmdServe(stderr io.Writer) error {
 		Tasks:    rt.tasks,
 		Health:   rt.health,
 		Syncer:   rt.syncer,
+		Settings: rt.settings,
 		Clock:    rt.clock,
 		Location: cfg.Timezone,
 		Version:  version,
@@ -54,7 +55,7 @@ func cmdServe(stderr io.Writer) error {
 	defer func() { _ = bot.Close() }()
 	rt.syncer.SetAlerter(bot, cfg.NotifyAfter)
 
-	reminders := app.NewReminders(rt.db, rt.db, bot, cfg.ReminderPolicy(), rt.clock, log)
+	reminders := app.NewReminders(rt.db, rt.db, bot, rt.settings, rt.clock, log)
 
 	var wg sync.WaitGroup
 	run := func(every func(context.Context)) {
