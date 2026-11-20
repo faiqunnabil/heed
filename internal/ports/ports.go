@@ -97,3 +97,9 @@ type Alerter interface {
 	SyncFailing(ctx context.Context, src domain.Source, failures int, cause error) error
 	SyncRecovered(ctx context.Context, src domain.Source, failures int) error
 }
+
+type SettingsStore interface {
+	Settings(ctx context.Context) (map[string]string, error)
+	PutSetting(ctx context.Context, key, value string, at time.Time) error
+	ClearSettings(ctx context.Context) error
+}

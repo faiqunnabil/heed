@@ -17,24 +17,27 @@ var (
 	_ ports.ItemRepository = (*Store)(nil)
 	_ ports.ReminderLog    = (*Store)(nil)
 	_ ports.SyncLog        = (*Store)(nil)
+	_ ports.SettingsStore  = (*Store)(nil)
 	_ secrets.Store        = (*Store)(nil)
 )
 
 type Store struct {
-	mu      sync.Mutex
-	nextID  int64
-	items   map[int64]domain.Item
-	sent    map[int64]map[time.Duration]time.Time
-	secrets map[string][]byte
-	runs    []ports.SyncRun
+	mu       sync.Mutex
+	nextID   int64
+	items    map[int64]domain.Item
+	sent     map[int64]map[time.Duration]time.Time
+	secrets  map[string][]byte
+	runs     []ports.SyncRun
+	settings map[string]string
 }
 
 func New() *Store {
 	return &Store{
-		nextID:  1,
-		items:   map[int64]domain.Item{},
-		sent:    map[int64]map[time.Duration]time.Time{},
-		secrets: map[string][]byte{},
+		nextID:   1,
+		items:    map[int64]domain.Item{},
+		sent:     map[int64]map[time.Duration]time.Time{},
+		secrets:  map[string][]byte{},
+		settings: map[string]string{},
 	}
 }
 
@@ -334,4 +337,37 @@ func (s *Store) LastSuccessfulSyncRun(ctx context.Context, src domain.Source) (p
 		}
 	}
 	return ports.SyncRun{}, domain.ErrNotFound
+}
+
+func (s *Store) Settings(ctx context.Context) (map[string]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]string, len(s.settings))
+	for k, v := range s.settings {
+		out[k] = v
+	}
+	return out, nil
+}
+
+func (s *Store) PutSetting(ctx context.Context, key, value string, _ time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settings[key] = value
+	return nil
+}
+
+func (s *Store) ClearSettings(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settings = map[string]string{}
+	return nil
 }

@@ -39,6 +39,7 @@ const (
 	EnvLogFormat        = "HEED_LOG_FORMAT"
 	EnvBroneICalURL     = "HEED_BRONE_ICAL_URL"
 	EnvFailureNotify    = "HEED_FAILURE_NOTIFY_AFTER"
+	EnvBriefTime        = "HEED_BRIEF_TIME"
 )
 
 type Config struct {
@@ -49,8 +50,14 @@ type Config struct {
 	Reminder      Reminder
 	SyncInterval  time.Duration
 	NotifyAfter   int
+	Brief         Brief
 	Log           Log
 	BroneICalURL  string
+}
+
+type Brief struct {
+	Enabled bool
+	At      time.Duration
 }
 
 type Discord struct {
@@ -129,6 +136,11 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 	c.Reminder.TickInterval = parseDurationVar(get(EnvReminderTick, "1m"), EnvReminderTick, 10*time.Second, 10*time.Minute, &errs)
 	c.SyncInterval = parseDurationVar(get(EnvSyncInterval, "20m"), EnvSyncInterval, 5*time.Minute, 24*time.Hour, &errs)
 	c.NotifyAfter = parseIntVar(get(EnvFailureNotify, "3"), EnvFailureNotify, 1, 100, &errs)
+	if at, on, err := ParseBriefTime(get(EnvBriefTime, "06:30")); err != nil {
+		fail("%s: %v", EnvBriefTime, err)
+	} else {
+		c.Brief = Brief{Enabled: on, At: at}
+	}
 
 	switch strings.ToLower(get(EnvLogLevel, "info")) {
 	case "debug":
@@ -266,18 +278,18 @@ func ParseQuietHours(s string) (reminder.QuietHours, error) {
 	if !ok {
 		return reminder.QuietHours{}, errors.New(`use "HH:MM-HH:MM" or "off"`)
 	}
-	start, err := parseClock(from)
+	start, err := ParseClock(from)
 	if err != nil {
 		return reminder.QuietHours{}, err
 	}
-	end, err := parseClock(to)
+	end, err := ParseClock(to)
 	if err != nil {
 		return reminder.QuietHours{}, err
 	}
 	return reminder.QuietHours{Enabled: start != end, Start: start, End: end}, nil
 }
 
-func parseClock(s string) (time.Duration, error) {
+func ParseClock(s string) (time.Duration, error) {
 	t, err := time.Parse("15:04", strings.TrimSpace(s))
 	if err != nil {
 		return 0, fmt.Errorf("invalid time %q (use HH:MM)", s)
@@ -294,4 +306,39 @@ func parseIntVar(s, name string, lo, hi int, errs *[]error) int {
 		*errs = append(*errs, fmt.Errorf("%s: must be between %d and %d", name, lo, hi))
 	}
 	return n
+}
+
+func ParseBriefTime(s string) (at time.Duration, enabled bool, err error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "off" || s == "none" {
+		return 0, false, nil
+	}
+	at, err = ParseClock(s)
+	return at, err == nil, err
+}
+
+func FormatOffsets(offsets []time.Duration) string {
+	parts := make([]string, len(offsets))
+	for i, d := range offsets {
+		switch {
+		case d%(24*time.Hour) == 0:
+			parts[i] = strconv.Itoa(int(d/(24*time.Hour))) + "d"
+		case d%time.Hour == 0:
+			parts[i] = strconv.Itoa(int(d/time.Hour)) + "h"
+		default:
+			parts[i] = strconv.Itoa(int(d/time.Minute)) + "m"
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+func FormatClock(d time.Duration) string {
+	return fmt.Sprintf("%02d:%02d", int(d/time.Hour), int(d%time.Hour/time.Minute))
+}
+
+func FormatQuietHours(q reminder.QuietHours) string {
+	if !q.Enabled {
+		return "off"
+	}
+	return FormatClock(q.Start) + "-" + FormatClock(q.End)
 }

@@ -40,6 +40,9 @@ func TestLoadDefaults(t *testing.T) {
 	if !c.Reminder.Quiet.Enabled || c.Reminder.Quiet.Start != 23*time.Hour || c.Reminder.Quiet.End != 6*time.Hour {
 		t.Errorf("quiet = %+v", c.Reminder.Quiet)
 	}
+	if !c.Brief.Enabled || c.Brief.At != 6*time.Hour+30*time.Minute {
+		t.Errorf("brief = %+v", c.Brief)
+	}
 	if c.NotifyAfter != 3 {
 		t.Errorf("notify after = %d", c.NotifyAfter)
 	}
@@ -57,12 +60,13 @@ func TestLoadReportsAllProblems(t *testing.T) {
 		config.EnvReminderOffsets: "banana",
 		config.EnvSyncInterval:    "1s",
 		config.EnvFailureNotify:   "0",
+		config.EnvBriefTime:       "pagi",
 	}), config.ModeServe)
 	if err == nil {
 		t.Fatal("expected an error")
 	}
 	for _, want := range []string{
-		config.EnvTimezone, config.EnvReminderOffsets, config.EnvSyncInterval, config.EnvFailureNotify,
+		config.EnvTimezone, config.EnvReminderOffsets, config.EnvSyncInterval, config.EnvFailureNotify, config.EnvBriefTime,
 		config.EnvEncryptionKey, config.EnvDiscordToken, config.EnvDiscordChannelID,
 	} {
 		if !strings.Contains(err.Error(), want) {
@@ -128,6 +132,42 @@ func TestParseQuietHours(t *testing.T) {
 	for _, bad := range []string{"23:00", "25:00-06:00", "a-b"} {
 		if _, err := config.ParseQuietHours(bad); err == nil {
 			t.Errorf("ParseQuietHours(%q) should fail", bad)
+		}
+	}
+}
+
+func TestParseBriefTime(t *testing.T) {
+	if at, on, err := config.ParseBriefTime("06:30"); err != nil || !on || at != 6*time.Hour+30*time.Minute {
+		t.Errorf("06:30 = %v %v %v", at, on, err)
+	}
+	if _, on, err := config.ParseBriefTime("OFF"); err != nil || on {
+		t.Errorf("off = %v %v", on, err)
+	}
+	if _, _, err := config.ParseBriefTime("pagi"); err == nil {
+		t.Error("garbage must fail")
+	}
+}
+
+func TestFormatRoundTrip(t *testing.T) {
+	for _, s := range []string{"3d,1d,3h", "30m", "2d,90m"} {
+		offsets, err := config.ParseOffsets(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := config.ParseOffsets(config.FormatOffsets(offsets))
+		if err != nil || len(again) != len(offsets) {
+			t.Fatalf("round trip of %q: %v %v", s, again, err)
+		}
+		for i := range offsets {
+			if again[i] != offsets[i] {
+				t.Errorf("round trip of %q: %v != %v", s, again, offsets)
+			}
+		}
+	}
+	for _, s := range []string{"23:00-06:00", "off", "12:30-13:15"} {
+		q, err := config.ParseQuietHours(s)
+		if err != nil || config.FormatQuietHours(q) != s {
+			t.Errorf("quiet %q -> %q (%v)", s, config.FormatQuietHours(q), err)
 		}
 	}
 }

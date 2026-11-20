@@ -204,3 +204,26 @@ func TestSyncRunsArePruned(t *testing.T) {
 		t.Fatalf("kept %d runs, newest %d, oldest %d", len(recent), recent[0].Fetched, recent[len(recent)-1].Fetched)
 	}
 }
+
+func TestSettingsStore(t *testing.T) {
+	ctx := context.Background()
+	db := open(t)
+	now := time.Unix(1_795_000_000, 0)
+	if s, err := db.Settings(ctx); err != nil || len(s) != 0 {
+		t.Fatalf("empty settings = %v, %v", s, err)
+	}
+	for _, kv := range [][2]string{{"a", "1"}, {"b", "2"}, {"a", "3"}} {
+		if err := db.PutSetting(ctx, kv[0], kv[1], now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s, _ := db.Settings(ctx); len(s) != 2 || s["a"] != "3" || s["b"] != "2" {
+		t.Fatalf("settings = %v", s)
+	}
+	if err := db.ClearSettings(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := db.Settings(ctx); len(s) != 0 {
+		t.Fatalf("after clear = %v", s)
+	}
+}

@@ -22,6 +22,7 @@ var (
 	_ ports.ItemRepository = (*DB)(nil)
 	_ ports.ReminderLog    = (*DB)(nil)
 	_ ports.SyncLog        = (*DB)(nil)
+	_ ports.SettingsStore  = (*DB)(nil)
 	_ secrets.Store        = (*DB)(nil)
 )
 
@@ -414,4 +415,33 @@ func scanSyncRun(s rowScanner) (ports.SyncRun, error) {
 	r.At = fromUnix(started)
 	r.Duration = time.Duration(duration) * time.Millisecond
 	return r, nil
+}
+
+func (d *DB) Settings(ctx context.Context) (map[string]string, error) {
+	rows, err := d.db.QueryContext(ctx, `SELECT key, value FROM settings`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
+}
+
+func (d *DB) PutSetting(ctx context.Context, key, value string, at time.Time) error {
+	_, err := d.db.ExecContext(ctx, `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		key, value, toUnix(at))
+	return err
+}
+
+func (d *DB) ClearSettings(ctx context.Context) error {
+	_, err := d.db.ExecContext(ctx, `DELETE FROM settings`)
+	return err
 }
