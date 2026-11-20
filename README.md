@@ -3,6 +3,8 @@
 Asisten akademik pribadi untuk mahasiswa Universitas Brawijaya, hidup di Discord.
 Self-host, satu instance untuk satu orang, tanpa menyimpan password siapa pun.
 
+> Proyek independen, tidak berafiliasi dengan Universitas Brawijaya.
+
 **Status: v0.1 (kerangka + pengingat deadline Brone).** Lihat [roadmap](docs/roadmap.md).
 
 ## Yang sudah bisa
