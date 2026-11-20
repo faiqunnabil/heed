@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Product** | Heed — a personal, self-hosted academic assistant for university students, running on Discord |
-| **Document version** | 0.1 (draft as the basis for implementation) |
+| **Document version** | 0.2 (draft as the basis for implementation) |
 | **Date** | 20 November 2026 |
 | **Product owner** | Project initiator (Universitas Brawijaya student) |
 | **Name status** | Decided: **Heed** (formerly `ubot`, dropped due to a conflict with UBot Studio) |
-| **License status** | Undecided (see [D-1](#17-open-decisions)); initial recommendation MIT |
-| **Code baseline** | Milestones M1 and M2 already exist (Go module named `ubot`, must be renamed; see [MIG-1](#7-functional-requirements)) |
+| **License status** | Decided: **MIT** (see [D-1](#17-open-decisions)) |
+| **Code baseline** | Milestones M1 and M2 exist; renamed from `ubot` to `heed` ([MIG-1](#713-migration-and-naming-mig)) |
 | **Interface language** | Indonesian (ready for internationalization) |
 
 > **How to read this document.** Sections 1–5 explain *why* and *for whom*. Sections 6–9 explain
@@ -433,9 +433,9 @@ Ordered by value (from the roadmap); all are **Could/Should** post-1.0 unless pr
 
 | ID | Requirement | Pri | Release |
 |---|---|---|---|
-| MIG-1 | The project MUST be renamed from `ubot` to **Heed** throughout: Go module path, binary name (`heed`), environment prefix (`HEED_`), Docker image/service/volume names, CI workflow, README, ADRs, and all documents. | M | M0 |
-| MIG-2 | During the transition, the configuration loader SHOULD read `UBOT_*` as deprecated aliases with a log warning, removed in the next release. (Relevant only if instances are already running.) | S | M0 |
-| MIG-3 | A `LICENSE` file MUST be added before the repository is made public (see D-1). The README MUST include the statement: *"Independent project, not affiliated with Universitas Brawijaya."* | M | M0 |
+| MIG-1 | The project MUST be renamed from `ubot` to **Heed** throughout: Go module path, binary name (`heed`), environment prefix (`HEED_`), Docker image/service/volume names, CI workflow, README, ADRs, and all documents. | M | M0 ✅ |
+| MIG-2 | During the transition, the configuration loader SHOULD read `UBOT_*` as deprecated aliases with a log warning, removed in the next release. (Relevant only if instances are already running.) | S | M0 (skipped: no running instances) |
+| MIG-3 | A `LICENSE` file MUST be added before the repository is made public (see D-1). The README MUST include the statement: *"Independent project, not affiliated with Universitas Brawijaya."* | M | M0 ✅ |
 
 ---
 
@@ -661,7 +661,7 @@ Discord ──button──▶ guard.Authorized ──▶ Tasks.Complete/Snooze/D
 
 | Aspect | Choice | Rationale |
 |---|---|---|
-| Language | Go ≥ 1.24 | Owner preference, static binary, simple concurrency |
+| Language | Go ≥ 1.26 | Owner preference, static binary, simple concurrency; minimum set by `modernc.org/sqlite` |
 | Discord | `github.com/bwmarrin/discordgo` (adapter only) | Mature, slash commands + components |
 | DB | SQLite via `modernc.org/sqlite` (pure Go), WAL, 1 connection | No CGO, single file, sufficient for single-person scale |
 | Encryption | Standard library `crypto/aes` + GCM | No dependency |
@@ -832,8 +832,8 @@ environment; M0 requires that before adding features.
 | **M9 — API, `/ask`, MCP** | Local webhook/API, LLM port, agent with tool tiers, optional MCP | FR-AGT-01..04 pass; prompt injection tests; write tools require confirmation |
 | **M10 — Gmail and post-1.0** | Rule-based read-only Gmail; §7.12 backlog | Per §7.10 |
 
-> **Document synchronization.** The existing `docs/roadmap.md` numbers M1–M9 without M0 and
-> without Gmail; once this PRD is approved, that roadmap MUST be aligned or replaced with a link to §15.
+> **Document synchronization.** `docs/roadmap.md` is a summary of this section and links here as the
+> source of truth.
 
 ---
 
@@ -862,7 +862,7 @@ environment; M0 requires that before adding features.
 
 | ID | Question | Options | Recommendation | Deadline |
 |---|---|---|---|---|
-| **D-1** | License | MIT / Apache-2.0 / AGPL-3.0 | MIT (broadest adoption, compatible with BSD dependencies); AGPL if the goal is to prevent closed hosted forks. The decision MUST be made before the repository goes public | M0 |
+| **D-1** | License | MIT / Apache-2.0 / AGPL-3.0 | **Decided: MIT** (broadest adoption, compatible with BSD dependencies) | M0 ✅ |
 | **D-2** | Availability of the name "Heed" (GitHub, ghcr/Docker Hub, Discord application name) | — | Check and secure the name before public release | M0 |
 | **D-3** | Default calendar sharing pattern | Shared calendar / invitations / both | Support both (FR-CAL-10); default follows the selected alias | M5 |
 | **D-4** | SIAM credentials | None (Tier A only) / password in vault / session cookie | Decide from Spike S-1; default Tier A | M7 |
@@ -973,3 +973,4 @@ or secret-bearing URLs (the Brone link is the assignment page URL, not the expor
 | Version | Date | Changes |
 |---|---|---|
 | 0.1 | 2026-11-20 | Initial draft: consolidated M1–M2 design decisions, Heed naming, M0–M10 plan |
+| 0.2 | 2026-11-20 | Translated to English; D-1 resolved (MIT); MIG-1 and MIG-3 completed; roadmap aligned; Go minimum raised to 1.26 |
