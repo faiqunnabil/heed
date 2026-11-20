@@ -1,10 +1,18 @@
-.PHONY: help tidy build run test race integration vuln lint fmt check docker
+.PHONY: help tools hooks tidy build run test race integration vuln lint fmt check docker
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+
+tools: ## Install pinned development tools
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+	go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+	go install github.com/evilmartians/lefthook@v1.13.6
+
+hooks: ## Install git hooks
+	lefthook install
 
 tidy: ## Sync go.mod and go.sum
 	go mod tidy
