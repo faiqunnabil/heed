@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"encoding/base64"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -42,8 +43,8 @@ func TestLoadDefaults(t *testing.T) {
 	if c.SyncInterval != 20*time.Minute || c.Reminder.TickInterval != time.Minute {
 		t.Errorf("intervals = %v / %v", c.SyncInterval, c.Reminder.TickInterval)
 	}
-	if got := c.DBPath(); got != "data/heed.db" {
-		t.Errorf("DBPath = %q", got)
+	if got, want := c.DBPath(), filepath.Join("data", "heed.db"); got != want {
+		t.Errorf("DBPath = %q, want %q", got, want)
 	}
 }
 
