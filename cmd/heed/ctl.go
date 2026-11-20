@@ -62,7 +62,8 @@ func cmdSync(args []string, stdout, stderr io.Writer) error {
 				continue
 			}
 			fmt.Fprintf(stdout, "  - %s | %s | %s\n", present.DueLine(it.DueAt, cfg.Timezone), it.Course, it.Title)
-			if shown++; shown == 10 {
+			shown++
+			if shown == 10 {
 				break
 			}
 		}

@@ -29,7 +29,7 @@ type runtime struct {
 }
 
 func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runtime, error) {
-	db, err := sqlite.Open(cfg.DBPath())
+	db, err := sqlite.Open(ctx, cfg.DBPath())
 	if err != nil {
 		return nil, err
 	}

@@ -31,7 +31,7 @@ const DriverName = "sqlite"
 
 type DB struct{ db *sql.DB }
 
-func Open(path string) (*DB, error) {
+func Open(ctx context.Context, path string) (*DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("sqlite: create data dir: %w", err)
 	}
@@ -44,7 +44,7 @@ func Open(path string) (*DB, error) {
 	}
 	// A single connection matches SQLite's single-writer model and avoids SQLITE_BUSY.
 	sqlDB.SetMaxOpenConns(1)
-	if err := sqlDB.Ping(); err != nil {
+	if err := sqlDB.PingContext(ctx); err != nil {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("sqlite: connect: %w", err)
 	}
@@ -108,7 +108,7 @@ func (d *DB) inTx(ctx context.Context, fn func(*sql.Tx) error) (err error) {
 			_ = tx.Rollback()
 		}
 	}()
-	if err = fn(tx); err != nil {
+	if err := fn(tx); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -39,7 +39,7 @@ func customID(itemID int64, a action) string {
 func parseCustomID(s string) (int64, action, error) {
 	parts := strings.Split(s, ":")
 	if len(parts) != 3 || parts[0] != customIDPrefix {
-		return 0, "", fmt.Errorf("unrecognised component id %q", s)
+		return 0, "", fmt.Errorf("unrecognized component id %q", s)
 	}
 	id, err := strconv.ParseInt(parts[1], 10, 64)
 	if err != nil || id <= 0 {

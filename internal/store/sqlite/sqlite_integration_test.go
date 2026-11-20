@@ -20,7 +20,7 @@ import (
 
 func open(t *testing.T) *sqlite.DB {
 	t.Helper()
-	db, err := sqlite.Open(filepath.Join(t.TempDir(), "sub", "heed.db"))
+	db, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "sub", "heed.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestItemLifecycle(t *testing.T) {
 		t.Fatalf("bounded upcoming = %+v err=%v", up, err)
 	}
 	if up, _ := db.ListUpcoming(ctx, now, time.Time{}, 1); len(up) != 1 {
-		t.Fatal("limit not honoured")
+		t.Fatal("limit not honored")
 	}
 
 	a := all[0]

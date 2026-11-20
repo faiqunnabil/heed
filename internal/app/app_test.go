@@ -413,7 +413,7 @@ func TestTasksCompleteDismissIdempotentAndUpcoming(t *testing.T) {
 		t.Fatalf("all = %d, want 3", len(all))
 	}
 	if limited, _ := tasks.Upcoming(ctx, 0, 1); len(limited) != 1 {
-		t.Fatal("limit not honoured")
+		t.Fatal("limit not honored")
 	}
 
 	id := e.itemByExt(t, "a").ID

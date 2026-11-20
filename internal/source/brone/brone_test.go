@@ -47,7 +47,7 @@ func TestFetch(t *testing.T) {
 		t.Errorf("request: UA=%q query=%q", gotUA, gotQuery)
 	}
 	if len(items) != 3 {
-		t.Fatalf("items = %d, want 3 (cancelled event dropped): %+v", len(items), items)
+		t.Fatalf("items = %d, want 3 (canceled event dropped): %+v", len(items), items)
 	}
 
 	a := items[0]

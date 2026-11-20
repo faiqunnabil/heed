@@ -78,7 +78,7 @@ func (s *Source) Fetch(ctx context.Context) ([]domain.Item, error) {
 		return nil, errors.New("brone: the calendar URL must use https")
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, http.NoBody)
 	if err != nil {
 		return nil, errors.New("brone: cannot build request")
 	}
