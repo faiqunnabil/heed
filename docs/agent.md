@@ -1,54 +1,54 @@
-# Perluasan: agen `/ask`
+# Extension: the `/ask` agent
 
-Jawaban singkat: **bisa, di repositori yang sama, tanpa mengubah inti.** Arsitektur ini sengaja
-membuat use case di `internal/app` menjadi satu-satunya pintu masuk, jadi agen hanyalah adapter
-masuk lain di samping Discord.
+The agent can live in this repository without changes to the core. The use cases in
+`internal/app` are deliberately the single entry point, so the agent is simply another inbound
+adapter alongside Discord.
 
 ```
-Discord /ask ─► agent (loop LLM) ─► registry tool ─► app.Tasks / app.Calendar / ...
+Discord /ask ─► agent (LLM loop) ─► tool registry ─► app.Tasks / app.Calendar / ...
                     │                    │
-                    └─ llm.Client        └─ tiap tool = skema JSON + pemanggil use case
+                    └─ llm.Client        └─ each tool = JSON schema + use case invocation
 ```
 
-## Paket yang akan ditambahkan
+## Planned packages
 
-| Paket | Peran |
+| Package | Responsibility |
 |---|---|
-| `internal/llm` | Port `Client` (kirim pesan + definisi tool, terima teks atau pemanggilan tool). Implementasi: Anthropic, OpenAI-kompatibel, Ollama. |
-| `internal/agent` | Loop: kirim → jalankan tool → kirim hasil → selesai. Batas langkah, batas token, batas waktu. |
-| `internal/agent/tools` | Registry. Tiap tool membungkus satu use case: `list_tasks`, `complete_task`, `snooze_task`, nanti `create_event` dst. |
-| `adapters/discord` | Handler `/ask` dan tombol konfirmasi; sudah ada pola tombolnya. |
+| `internal/llm` | `Client` port: send messages and tool definitions, receive text or tool calls. Implementations: Anthropic, OpenAI-compatible, Ollama. |
+| `internal/agent` | Loop: send, run tools, return results, finish. Bounded by steps, tokens, and time. |
+| `internal/agent/tools` | Registry. Each tool wraps one use case: `list_tasks`, `complete_task`, `snooze_task`, later `create_event`, and so on. |
+| `adapters/discord` | The `/ask` handler and confirmation buttons, reusing the existing button pattern. |
 
-Tidak ada yang di `domain`, `reminder`, atau `app` yang perlu berubah. Fitur dinyalakan oleh
-konfigurasi (`HEED_AGENT_ENABLED`, kunci API di `heed secret`), dan mati secara default.
+Nothing in `domain`, `reminder`, or `app` needs to change. The feature is enabled through
+configuration (`HEED_AGENT_ENABLED`, API key via `heed secret`) and is disabled by default.
 
-## Aturan keselamatan (bagian yang paling penting)
+## Safety rules
 
-- **Tiga tingkat izin per tool:** *baca* (langsung), *ubah* (selalu butuh konfirmasi lewat tombol,
-  memakai mekanisme yang sama dengan tombol pengingat), *terlarang* (tidak pernah tersedia).
-- **Presensi tidak pernah menjadi tool otonom.** Aksi itu selalu berasal dari tombol yang kamu tekan.
-- **Isi dari luar adalah data, bukan perintah.** Judul tugas, deskripsi, dan (nanti) email dibungkus
-  dan diberi label sebagai tidak tepercaya sebelum masuk prompt, karena bisa memuat instruksi
-  tersembunyi (prompt injection). Tool tidak boleh mengirim data keluar (tanpa tool `send_email`
-  atau `http_get` bebas).
-- Semua pemanggilan tool dicatat ke log dengan argumennya (tanpa secret).
+- **Three permission tiers per tool:** *read* (runs directly), *write* (always requires button
+  confirmation, using the same mechanism as reminder buttons), and *forbidden* (never exposed).
+- **Attendance is never an autonomous tool.** That action always originates from a button the
+  owner presses.
+- **External content is data, not instructions.** Task titles, descriptions, and later email
+  bodies are wrapped and labeled as untrusted before entering the prompt, because they may carry
+  hidden instructions (prompt injection). No tool may exfiltrate data; there is no `send_email` or
+  unrestricted `http_get` tool.
+- Every tool call is logged with its arguments, never with secrets.
 
-## Dibanding OpenClaw atau Hermes
+## Scope compared with general-purpose agents
 
-Itu agen serba guna (shell, browser, memori jangka panjang). Yang kita bangun adalah agen
-**sempit dan terbatas** untuk domain akademik dan kalender, dengan daftar tool yang kita tulis
-sendiri. Lebih aman dan lebih mudah diuji; kurang fleksibel, dan itu disengaja.
+General-purpose agents offer shell access, browsing, and long-term memory. Heed's agent is
+**narrow and bounded** to the academic and calendar domain, with a tool list maintained in this
+repository. It is safer and easier to test, and intentionally less flexible.
 
-## Opsi tambahan: Heed sebagai server MCP
+## Alternative: Heed as an MCP server
 
-Karena use case sudah berupa fungsi bertipe, Heed bisa membuka mereka sebagai server
-**MCP** (Model Context Protocol). Pengguna yang sudah punya agen (Claude Desktop, OpenClaw, dst.)
-lalu bisa memakai tool Heed tanpa kita membangun agen sendiri. Ini bisa dikerjakan lebih dulu,
-atau sebagai pengganti `/ask`.
+Because the use cases are already typed functions, Heed can expose them as a **Model Context
+Protocol** server. Users who already run an agent can then use Heed's tools without Heed shipping
+its own agent. This can be delivered first, or instead of `/ask`.
 
-## Urutan yang disarankan
+## Suggested order
 
-1. Webhook/API lokal (M9), sekaligus fondasi MCP.
-2. `llm.Client` + `agent` dengan tool baca saja (`list_tasks`).
-3. Tool ubah dengan konfirmasi.
-4. Memori percakapan pendek.
+1. Local webhook and API (M9), which also lays the groundwork for MCP.
+2. `llm.Client` and `agent` with read-only tools (`list_tasks`).
+3. Write tools with confirmation.
+4. Short-term conversation memory.
