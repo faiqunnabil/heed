@@ -1,0 +1,19 @@
+# Secrets and local state
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Build output
+bin/
+dist/
+/ubot
+
+# Tooling
+.idea/
+.vscode/
+*.test
+coverage.out

@@ -1,0 +1,319 @@
+// Package memory is an in-process implementation of the storage ports.
+//
+// It is used by tests and by `ubot sync --dry-run`. It mirrors the semantics
+// of the SQLite implementation, including the uniqueness of (source,
+// external_id) and the effect of ChangeSet fields.
+package memory
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"ubot/internal/domain"
+	"ubot/internal/ports"
+	"ubot/internal/reminder"
+	"ubot/internal/secrets"
+)
+
+// Compile time checks.
+var (
+	_ ports.ItemRepository = (*Store)(nil)
+	_ ports.ReminderLog    = (*Store)(nil)
+	_ secrets.Store        = (*Store)(nil)
+)
+
+// Store keeps everything in memory. It is safe for concurrent use.
+type Store struct {
+	mu      sync.Mutex
+	nextID  int64
+	items   map[int64]domain.Item
+	sent    map[int64]map[time.Duration]time.Time
+	secrets map[string][]byte
+}
+
+// New returns an empty Store.
+func New() *Store {
+	return &Store{
+		nextID:  1,
+		items:   map[int64]domain.Item{},
+		sent:    map[int64]map[time.Duration]time.Time{},
+		secrets: map[string][]byte{},
+	}
+}
+
+func (s *Store) collect(keep func(domain.Item) bool, less func(a, b domain.Item) bool) []domain.Item {
+	var out []domain.Item
+	for _, it := range s.items {
+		if keep(it) {
+			out = append(out, it)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return less(out[i], out[j]) })
+	return out
+}
+
+func byID(a, b domain.Item) bool { return a.ID < b.ID }
+
+func byDue(a, b domain.Item) bool {
+	if !a.DueAt.Equal(b.DueAt) {
+		return a.DueAt.Before(b.DueAt)
+	}
+	return a.ID < b.ID
+}
+
+// ListBySource implements ports.ItemRepository.
+func (s *Store) ListBySource(ctx context.Context, src domain.Source) ([]domain.Item, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.collect(func(it domain.Item) bool { return it.Source == src }, byID), nil
+}
+
+// ListActive implements ports.ItemRepository.
+func (s *Store) ListActive(ctx context.Context) ([]domain.Item, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.collect(func(it domain.Item) bool { return it.Active() }, byDue), nil
+}
+
+// ListUpcoming implements ports.ItemRepository.
+func (s *Store) ListUpcoming(ctx context.Context, from, until time.Time, limit int) ([]domain.Item, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.collect(func(it domain.Item) bool {
+		return it.Active() && !it.DueAt.Before(from) && (until.IsZero() || it.DueAt.Before(until))
+	}, byDue)
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// Get implements ports.ItemRepository.
+func (s *Store) Get(ctx context.Context, id int64) (domain.Item, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Item{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	it, ok := s.items[id]
+	if !ok {
+		return domain.Item{}, domain.ErrNotFound
+	}
+	return it, nil
+}
+
+// Apply implements ports.ItemRepository. The change set is validated first
+// so that a failing Apply leaves the store untouched.
+func (s *Store) Apply(ctx context.Context, cs ports.ChangeSet) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	taken := map[string]bool{}
+	for _, it := range s.items {
+		taken[string(it.Source)+"\x00"+it.ExternalID] = true
+	}
+	for _, it := range cs.Insert {
+		key := string(it.Source) + "\x00" + it.ExternalID
+		if taken[key] {
+			return fmt.Errorf("memory: duplicate item %s/%s", it.Source, it.ExternalID)
+		}
+		taken[key] = true
+	}
+	for _, it := range cs.Update {
+		if _, ok := s.items[it.ID]; !ok {
+			return fmt.Errorf("memory: update unknown item %d: %w", it.ID, domain.ErrNotFound)
+		}
+	}
+	for _, sc := range cs.SetStatus {
+		if _, ok := s.items[sc.ID]; !ok {
+			return fmt.Errorf("memory: set status of unknown item %d: %w", sc.ID, domain.ErrNotFound)
+		}
+		if !sc.Status.Valid() {
+			return fmt.Errorf("memory: invalid status %q", sc.Status)
+		}
+	}
+
+	for _, it := range cs.Insert {
+		it.ID = s.nextID
+		s.nextID++
+		if it.Status == "" {
+			it.Status = domain.StatusOpen
+		}
+		it.FirstSeenAt, it.UpdatedAt = cs.At, cs.At
+		s.items[it.ID] = it
+	}
+	for _, u := range cs.Update {
+		it := s.items[u.ID]
+		it.Title, it.Course, it.URL, it.Description, it.DueAt = u.Title, u.Course, u.URL, u.Description, u.DueAt
+		it.UpdatedAt = cs.At
+		s.items[it.ID] = it
+	}
+	for _, sc := range cs.SetStatus {
+		it := s.items[sc.ID]
+		it.Status, it.UpdatedAt = sc.Status, cs.At
+		s.items[it.ID] = it
+	}
+	for _, id := range cs.ResetReminders {
+		delete(s.sent, id)
+		if it, ok := s.items[id]; ok {
+			it.SnoozedUntil = time.Time{}
+			s.items[id] = it
+		}
+	}
+	return nil
+}
+
+// SetStatus implements ports.ItemRepository.
+func (s *Store) SetStatus(ctx context.Context, id int64, st domain.Status, at time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	it, ok := s.items[id]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	if !st.Valid() {
+		return fmt.Errorf("memory: invalid status %q", st)
+	}
+	it.Status, it.UpdatedAt = st, at
+	s.items[id] = it
+	return nil
+}
+
+// SetSnooze implements ports.ItemRepository.
+func (s *Store) SetSnooze(ctx context.Context, id int64, until, at time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	it, ok := s.items[id]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	it.SnoozedUntil, it.UpdatedAt = until, at
+	s.items[id] = it
+	return nil
+}
+
+// SentForActive implements ports.ReminderLog.
+func (s *Store) SentForActive(ctx context.Context) (reminder.Sent, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := reminder.Sent{}
+	for id, offsets := range s.sent {
+		if it, ok := s.items[id]; !ok || !it.Active() {
+			continue
+		}
+		out[id] = map[time.Duration]struct{}{}
+		for off := range offsets {
+			out[id][off] = struct{}{}
+		}
+	}
+	return out, nil
+}
+
+// MarkSent implements ports.ReminderLog.
+func (s *Store) MarkSent(ctx context.Context, itemID int64, offsets []time.Duration, at time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.items[itemID]; !ok {
+		return domain.ErrNotFound
+	}
+	if s.sent[itemID] == nil {
+		s.sent[itemID] = map[time.Duration]time.Time{}
+	}
+	for _, off := range offsets {
+		if _, exists := s.sent[itemID][off]; !exists {
+			s.sent[itemID][off] = at
+		}
+	}
+	return nil
+}
+
+// Unmark implements ports.ReminderLog.
+func (s *Store) Unmark(ctx context.Context, itemID int64, offsets []time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, off := range offsets {
+		delete(s.sent[itemID], off)
+	}
+	return nil
+}
+
+// GetSecret implements secrets.Store.
+func (s *Store) GetSecret(ctx context.Context, name string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, ok := s.secrets[name]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	return append([]byte(nil), b...), nil
+}
+
+// PutSecret implements secrets.Store.
+func (s *Store) PutSecret(ctx context.Context, name string, blob []byte, _ time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.secrets[name] = append([]byte(nil), blob...)
+	return nil
+}
+
+// DeleteSecret implements secrets.Store. Deleting a missing secret is not an error.
+func (s *Store) DeleteSecret(ctx context.Context, name string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.secrets, name)
+	return nil
+}
+
+// ListSecrets implements secrets.Store.
+func (s *Store) ListSecrets(ctx context.Context) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	names := make([]string, 0, len(s.secrets))
+	for n := range s.secrets {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names, nil
+}
