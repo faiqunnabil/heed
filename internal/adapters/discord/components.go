@@ -11,7 +11,6 @@ import (
 	"heed/internal/present"
 )
 
-// action is what a button does.
 type action string
 
 const (
@@ -23,7 +22,6 @@ const (
 
 const customIDPrefix = "item"
 
-// snoozeFor returns the snooze length of a snooze action.
 func (a action) snoozeFor() (time.Duration, bool) {
 	switch a {
 	case actionSnooze1h:
@@ -34,12 +32,10 @@ func (a action) snoozeFor() (time.Duration, bool) {
 	return 0, false
 }
 
-// customID encodes "item:<id>:<action>". Discord allows up to 100 characters.
 func customID(itemID int64, a action) string {
 	return fmt.Sprintf("%s:%d:%s", customIDPrefix, itemID, a)
 }
 
-// parseCustomID is the inverse of customID.
 func parseCustomID(s string) (int64, action, error) {
 	parts := strings.Split(s, ":")
 	if len(parts) != 3 || parts[0] != customIDPrefix {
@@ -56,7 +52,6 @@ func parseCustomID(s string) (int64, action, error) {
 	return 0, "", fmt.Errorf("unknown action in %q", s)
 }
 
-// buttons builds the action row attached to every reminder.
 func buttons(itemID int64) []discordgo.MessageComponent {
 	return []discordgo.MessageComponent{
 		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
@@ -68,7 +63,6 @@ func buttons(itemID int64) []discordgo.MessageComponent {
 	}
 }
 
-// Embed colours.
 const (
 	colorInfo   = 0x3498DB
 	colorWarn   = 0xF39C12

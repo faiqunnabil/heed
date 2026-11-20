@@ -8,7 +8,6 @@ import (
 	"heed/internal/domain"
 )
 
-// SyncStatus is the outcome of the most recent sync of one source.
 type SyncStatus struct {
 	Source domain.Source
 	At     time.Time
@@ -17,25 +16,21 @@ type SyncStatus struct {
 	Report SyncReport
 }
 
-// HealthSnapshot is a point-in-time view of the bot's state.
 type HealthSnapshot struct {
 	StartedAt time.Time
 	Syncs     []SyncStatus
 }
 
-// Health collects operational state for the /status command.
 type Health struct {
 	mu      sync.RWMutex
 	started time.Time
 	syncs   map[domain.Source]SyncStatus
 }
 
-// NewHealth creates a Health started at t.
 func NewHealth(started time.Time) *Health {
 	return &Health{started: started, syncs: map[domain.Source]SyncStatus{}}
 }
 
-// RecordSync stores the result of a sync run.
 func (h *Health) RecordSync(r SyncReport, err error) {
 	st := SyncStatus{Source: r.Source, At: r.At, OK: err == nil, Report: r}
 	if err != nil {
@@ -50,7 +45,6 @@ func (h *Health) RecordSync(r SyncReport, err error) {
 	h.mu.Unlock()
 }
 
-// Snapshot returns the current state.
 func (h *Health) Snapshot() HealthSnapshot {
 	h.mu.RLock()
 	defer h.mu.RUnlock()

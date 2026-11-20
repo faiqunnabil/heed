@@ -12,13 +12,6 @@ import (
 	"heed/internal/reminder"
 )
 
-// Reminders evaluates the reminder policy and delivers what is due.
-//
-// Delivery order is "record, then send, roll back on failure":
-//
-//   - a crash between recording and sending loses one reminder (rare);
-//   - a failed send is rolled back, so the next tick retries it;
-//   - a database failure never causes a reminder to be re-sent every tick.
 type Reminders struct {
 	repo     ports.ItemRepository
 	log      ports.ReminderLog
@@ -28,7 +21,6 @@ type Reminders struct {
 	logger   *slog.Logger
 }
 
-// NewReminders creates Reminders.
 func NewReminders(repo ports.ItemRepository, log ports.ReminderLog, notifier ports.Notifier,
 	policy reminder.Policy, clk clock.Clock, logger *slog.Logger) *Reminders {
 	if logger == nil {
@@ -37,7 +29,6 @@ func NewReminders(repo ports.ItemRepository, log ports.ReminderLog, notifier por
 	return &Reminders{repo: repo, log: log, notifier: notifier, policy: policy, clock: clk, logger: logger}
 }
 
-// Tick delivers every reminder that is due now and returns how many were sent.
 func (r *Reminders) Tick(ctx context.Context) (int, error) {
 	now := r.clock.Now()
 	items, err := r.repo.ListActive(ctx)
@@ -64,10 +55,8 @@ func (r *Reminders) Tick(ctx context.Context) (int, error) {
 func (r *Reminders) deliver(ctx context.Context, d reminder.Decision, now time.Time) error {
 	id := d.Item.ID
 
-	// Rollbacks must still work when ctx was cancelled by a shutdown that
-	// happened in the middle of a delivery, otherwise the reminder would stay
-	// recorded as sent although it never reached the user.
 	cleanup := func(fn func(ctx context.Context)) {
+		// Detached from ctx so a shutdown cannot leave an unsent reminder marked as sent.
 		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		fn(cctx)

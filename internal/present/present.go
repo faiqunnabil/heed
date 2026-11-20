@@ -1,5 +1,3 @@
-// Package present turns domain data into user facing Indonesian text. It is
-// free of any chat platform types, so formatting is unit tested without Discord.
 package present
 
 import (
@@ -11,25 +9,19 @@ import (
 	"heed/internal/reminder"
 )
 
-// Level expresses how urgent a message looks.
 type Level int
 
 const (
-	// LevelInfo is the calm default.
 	LevelInfo Level = iota
-	// LevelWarn is used within 24 hours of the deadline.
 	LevelWarn
-	// LevelUrgent is used within 3 hours of the deadline.
 	LevelUrgent
 )
 
-// Field is a labelled value inside a Card.
 type Field struct {
 	Name, Value string
 	Inline      bool
 }
 
-// Card is a platform independent rich message.
 type Card struct {
 	ItemID      int64
 	Title       string
@@ -45,7 +37,6 @@ var (
 	zoneNames  = map[string]string{"Asia/Jakarta": "WIB", "Asia/Makassar": "WITA", "Asia/Jayapura": "WIT"}
 )
 
-// Duration formats d in Indonesian, e.g. "2 hari 3 jam" or "45 menit".
 func Duration(d time.Duration) string {
 	if d < time.Minute {
 		return "kurang dari 1 menit"
@@ -68,7 +59,6 @@ func Duration(d time.Duration) string {
 	}
 }
 
-// DueLine formats a deadline, e.g. "Jum, 20 Nov 2026 23.59 WIB".
 func DueLine(t time.Time, loc *time.Location) string {
 	if loc == nil {
 		loc = time.UTC
@@ -82,7 +72,6 @@ func DueLine(t time.Time, loc *time.Location) string {
 		dayNames[l.Weekday()], l.Day(), monthNames[l.Month()-1], l.Year(), l.Hour(), l.Minute(), zone)
 }
 
-// Truncate shortens s to at most n runes, appending an ellipsis when cut.
 func Truncate(s string, n int) string {
 	r := []rune(s)
 	if len(r) <= n {
@@ -105,7 +94,6 @@ func levelFor(remaining time.Duration) Level {
 	}
 }
 
-// ReminderCard builds the message for a due reminder.
 func ReminderCard(d reminder.Decision, loc *time.Location) Card {
 	remaining := d.Remaining()
 	var b strings.Builder
@@ -130,7 +118,6 @@ func ReminderCard(d reminder.Decision, loc *time.Location) Card {
 	return c
 }
 
-// TaskList renders items as a numbered Markdown list.
 func TaskList(items []domain.Item, now time.Time, loc *time.Location) string {
 	if len(items) == 0 {
 		return "Tidak ada tugas yang menunggu. 🎉"

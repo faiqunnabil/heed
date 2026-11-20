@@ -1,8 +1,5 @@
 //go:build integration
 
-// These tests need the real SQLite driver, so they are opt-in:
-//
-//	go test -tags integration ./internal/store/sqlite/
 package sqlite_test
 
 import (
@@ -53,7 +50,6 @@ func TestItemLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Inserting the same (source, external_id) again must fail and change nothing.
 	if err := db.Apply(ctx, ports.ChangeSet{At: now, Insert: []domain.Item{
 		{Source: domain.SourceBrone, ExternalID: "c", Title: "C", DueAt: now.Add(time.Hour)},
 		{Source: domain.SourceBrone, ExternalID: "a", Title: "dup", DueAt: now.Add(time.Hour)},
@@ -108,7 +104,7 @@ func TestReminderLog(t *testing.T) {
 	id := items[0].ID
 
 	offsets := []time.Duration{24 * time.Hour, 3 * time.Hour}
-	for i := 0; i < 2; i++ { // idempotent
+	for i := 0; i < 2; i++ {
 		if err := db.MarkSent(ctx, id, offsets, now); err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +139,7 @@ func TestSecretsThroughVault(t *testing.T) {
 	if _, err := v.Get(ctx, "brone_ical_url"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Get = %v", err)
 	}
-	for _, val := range []string{"one", "two"} { // second Set overwrites
+	for _, val := range []string{"one", "two"} {
 		if err := v.Set(ctx, "brone_ical_url", val); err != nil {
 			t.Fatal(err)
 		}

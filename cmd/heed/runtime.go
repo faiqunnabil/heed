@@ -16,8 +16,6 @@ import (
 	"heed/internal/store/sqlite"
 )
 
-// runtime is the composition root: it builds every long-lived object once and
-// wires the dependencies. Nothing else in the program constructs adapters.
 type runtime struct {
 	cfg    config.Config
 	log    *slog.Logger
@@ -57,8 +55,6 @@ func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runt
 
 func (r *runtime) close() { _ = r.db.Close() }
 
-// broneURL returns the calendar export URL: the encrypted secret first, then
-// the HEED_BRONE_ICAL_URL environment variable as a fallback.
 func (r *runtime) broneURL(ctx context.Context) (string, error) {
 	v, err := r.vault.Get(ctx, secrets.NameBroneICalURL)
 	switch {
@@ -74,7 +70,6 @@ func (r *runtime) broneURL(ctx context.Context) (string, error) {
 	}
 }
 
-// loadConfig reads configuration from the environment.
 func loadConfig(mode config.Mode) (config.Config, error) {
 	return config.Load(os.Getenv, mode)
 }

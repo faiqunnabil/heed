@@ -1,4 +1,3 @@
-// Command heed is a self-hosted academic assistant bot for Discord.
 package main
 
 import (
@@ -7,7 +6,6 @@ import (
 	"os"
 )
 
-// version is overridden at build time: -ldflags "-X main.version=v0.1.0".
 var version = "dev"
 
 const usageText = `heed - asisten akademik untuk Discord

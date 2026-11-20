@@ -1,9 +1,3 @@
-// Package secrets encrypts user credentials at rest.
-//
-// Values are sealed with AES-256-GCM. The secret's name is bound to the
-// ciphertext as additional authenticated data, so a blob copied under a
-// different name fails to decrypt. The key is never stored next to the data:
-// it is supplied through the environment (HEED_ENCRYPTION_KEY).
 package secrets
 
 import (
@@ -20,18 +14,14 @@ import (
 	"heed/internal/clock"
 )
 
-// Well known secret names.
 const (
-	// NameBroneICalURL is the private Moodle calendar export URL (contains an auth token).
 	NameBroneICalURL = "brone_ical_url"
 )
 
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)
 
-// ValidName reports whether name is an acceptable secret name.
 func ValidName(name string) bool { return nameRe.MatchString(name) }
 
-// GenerateKey returns a new random key, base64 encoded.
 func GenerateKey() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -40,10 +30,8 @@ func GenerateKey() (string, error) {
 	return base64.StdEncoding.EncodeToString(b), nil
 }
 
-// Box seals and opens values.
 type Box struct{ aead cipher.AEAD }
 
-// NewBox creates a Box from a 32 byte key.
 func NewBox(key []byte) (*Box, error) {
 	if len(key) != 32 {
 		return nil, errors.New("secrets: key must be 32 bytes")
@@ -59,7 +47,6 @@ func NewBox(key []byte) (*Box, error) {
 	return &Box{aead: aead}, nil
 }
 
-// Seal encrypts plaintext. The result is nonce || ciphertext.
 func (b *Box) Seal(name string, plaintext []byte) ([]byte, error) {
 	nonce := make([]byte, b.aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
@@ -68,7 +55,6 @@ func (b *Box) Seal(name string, plaintext []byte) ([]byte, error) {
 	return b.aead.Seal(nonce, nonce, plaintext, []byte(name)), nil
 }
 
-// Open decrypts a blob produced by Seal under the same name.
 func (b *Box) Open(name string, blob []byte) ([]byte, error) {
 	n := b.aead.NonceSize()
 	if len(blob) < n+b.aead.Overhead() {
@@ -81,27 +67,23 @@ func (b *Box) Open(name string, blob []byte) ([]byte, error) {
 	return pt, nil
 }
 
-// Store persists opaque encrypted blobs.
 type Store interface {
-	GetSecret(ctx context.Context, name string) ([]byte, error) // domain.ErrNotFound if absent
+	GetSecret(ctx context.Context, name string) ([]byte, error)
 	PutSecret(ctx context.Context, name string, blob []byte, at time.Time) error
 	DeleteSecret(ctx context.Context, name string) error
 	ListSecrets(ctx context.Context) ([]string, error)
 }
 
-// Vault stores named secrets encrypted.
 type Vault struct {
 	box   *Box
 	store Store
 	clock clock.Clock
 }
 
-// NewVault creates a Vault.
 func NewVault(box *Box, store Store, clk clock.Clock) *Vault {
 	return &Vault{box: box, store: store, clock: clk}
 }
 
-// Set encrypts and stores value under name.
 func (v *Vault) Set(ctx context.Context, name, value string) error {
 	if !ValidName(name) {
 		return fmt.Errorf("invalid secret name %q (use lowercase letters, digits and underscores)", name)
@@ -116,7 +98,6 @@ func (v *Vault) Set(ctx context.Context, name, value string) error {
 	return v.store.PutSecret(ctx, name, blob, v.clock.Now())
 }
 
-// Get returns the decrypted value or domain.ErrNotFound.
 func (v *Vault) Get(ctx context.Context, name string) (string, error) {
 	blob, err := v.store.GetSecret(ctx, name)
 	if err != nil {
@@ -129,10 +110,8 @@ func (v *Vault) Get(ctx context.Context, name string) (string, error) {
 	return string(pt), nil
 }
 
-// Delete removes a secret.
 func (v *Vault) Delete(ctx context.Context, name string) error {
 	return v.store.DeleteSecret(ctx, name)
 }
 
-// Names lists stored secret names (never values).
 func (v *Vault) Names(ctx context.Context) ([]string, error) { return v.store.ListSecrets(ctx) }

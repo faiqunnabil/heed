@@ -1,8 +1,3 @@
-// Package sqlite implements the storage ports on top of database/sql.
-//
-// The package itself only needs the standard library. A SQLite driver named
-// "sqlite" (modernc.org/sqlite, pure Go, no CGO) must be linked into the
-// final binary; cmd/heed/drivers.go does that.
 package sqlite
 
 import (
@@ -23,7 +18,6 @@ import (
 	"heed/internal/secrets"
 )
 
-// Compile time checks.
 var (
 	_ ports.ItemRepository = (*DB)(nil)
 	_ ports.ReminderLog    = (*DB)(nil)
@@ -33,18 +27,14 @@ var (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
-// DriverName is the database/sql driver this package expects.
 const DriverName = "sqlite"
 
-// DB wraps a *sql.DB.
 type DB struct{ db *sql.DB }
 
-// Open opens (and creates) the database file at path.
 func Open(path string) (*DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("sqlite: create data dir: %w", err)
 	}
-	// Pragmas are applied to every new connection by the driver.
 	escaped := strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(filepath.ToSlash(path))
 	dsn := "file:" + escaped +
 		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
@@ -52,21 +42,18 @@ func Open(path string) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: open: %w", err)
 	}
-	// One connection: SQLite has a single writer anyway and this removes a
-	// whole class of "database is locked" surprises.
+	// A single connection matches SQLite's single-writer model and avoids SQLITE_BUSY.
 	sqlDB.SetMaxOpenConns(1)
 	if err := sqlDB.Ping(); err != nil {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("sqlite: connect: %w", err)
 	}
-	_ = os.Chmod(path, 0o600) // best effort: the file may hold encrypted secrets
+	_ = os.Chmod(path, 0o600)
 	return &DB{db: sqlDB}, nil
 }
 
-// Close closes the database.
 func (d *DB) Close() error { return d.db.Close() }
 
-// Migrate applies pending migrations in order, each inside a transaction.
 func (d *DB) Migrate(ctx context.Context) error {
 	if _, err := d.db.ExecContext(ctx,
 		`CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)`); err != nil {
@@ -127,8 +114,6 @@ func (d *DB) inTx(ctx context.Context, fn func(*sql.Tx) error) (err error) {
 	return tx.Commit()
 }
 
-// ---- time helpers ---------------------------------------------------------
-
 func toUnix(t time.Time) int64 {
 	if t.IsZero() {
 		return 0
@@ -142,8 +127,6 @@ func fromUnix(v int64) time.Time {
 	}
 	return time.Unix(v, 0)
 }
-
-// ---- items ----------------------------------------------------------------
 
 const itemColumns = `id, source, external_id, title, course, url, description,
 	due_at, status, snoozed_until, first_seen_at, updated_at`
@@ -183,20 +166,17 @@ func (d *DB) queryItems(ctx context.Context, query string, args ...any) ([]domai
 	return out, rows.Err()
 }
 
-// ListBySource implements ports.ItemRepository.
 func (d *DB) ListBySource(ctx context.Context, src domain.Source) ([]domain.Item, error) {
 	return d.queryItems(ctx, `SELECT `+itemColumns+` FROM items WHERE source = ? ORDER BY id`, string(src))
 }
 
-// ListActive implements ports.ItemRepository.
 func (d *DB) ListActive(ctx context.Context) ([]domain.Item, error) {
 	return d.queryItems(ctx, `SELECT `+itemColumns+` FROM items WHERE status = 'open' ORDER BY due_at, id`)
 }
 
-// ListUpcoming implements ports.ItemRepository.
 func (d *DB) ListUpcoming(ctx context.Context, from, until time.Time, limit int) ([]domain.Item, error) {
 	if limit <= 0 {
-		limit = -1 // SQLite: no limit
+		limit = -1
 	}
 	u := toUnix(until)
 	return d.queryItems(ctx, `SELECT `+itemColumns+` FROM items
@@ -204,7 +184,6 @@ func (d *DB) ListUpcoming(ctx context.Context, from, until time.Time, limit int)
 		ORDER BY due_at, id LIMIT ?`, toUnix(from), u, u, limit)
 }
 
-// Get implements ports.ItemRepository.
 func (d *DB) Get(ctx context.Context, id int64) (domain.Item, error) {
 	it, err := scanItem(d.db.QueryRowContext(ctx, `SELECT `+itemColumns+` FROM items WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -213,7 +192,6 @@ func (d *DB) Get(ctx context.Context, id int64) (domain.Item, error) {
 	return it, err
 }
 
-// Apply implements ports.ItemRepository. All changes happen in one transaction.
 func (d *DB) Apply(ctx context.Context, cs ports.ChangeSet) error {
 	at := toUnix(cs.At)
 	return d.inTx(ctx, func(tx *sql.Tx) error {
@@ -259,7 +237,6 @@ func (d *DB) Apply(ctx context.Context, cs ports.ChangeSet) error {
 	})
 }
 
-// SetStatus implements ports.ItemRepository.
 func (d *DB) SetStatus(ctx context.Context, id int64, st domain.Status, at time.Time) error {
 	if !st.Valid() {
 		return fmt.Errorf("sqlite: invalid status %q", st)
@@ -268,7 +245,6 @@ func (d *DB) SetStatus(ctx context.Context, id int64, st domain.Status, at time.
 		`UPDATE items SET status = ?, updated_at = ? WHERE id = ?`, string(st), toUnix(at), id))
 }
 
-// SetSnooze implements ports.ItemRepository.
 func (d *DB) SetSnooze(ctx context.Context, id int64, until, at time.Time) error {
 	return mustAffect(d.db.ExecContext(ctx,
 		`UPDATE items SET snoozed_until = ?, updated_at = ? WHERE id = ?`, toUnix(until), toUnix(at), id))
@@ -288,9 +264,6 @@ func mustAffect(res sql.Result, err error) error {
 	return nil
 }
 
-// ---- reminder log ---------------------------------------------------------
-
-// SentForActive implements ports.ReminderLog.
 func (d *DB) SentForActive(ctx context.Context) (reminder.Sent, error) {
 	rows, err := d.db.QueryContext(ctx, `SELECT r.item_id, r.offset_seconds
 		FROM reminders_sent r JOIN items i ON i.id = r.item_id WHERE i.status = 'open'`)
@@ -312,7 +285,6 @@ func (d *DB) SentForActive(ctx context.Context) (reminder.Sent, error) {
 	return out, rows.Err()
 }
 
-// MarkSent implements ports.ReminderLog.
 func (d *DB) MarkSent(ctx context.Context, itemID int64, offsets []time.Duration, at time.Time) error {
 	return d.inTx(ctx, func(tx *sql.Tx) error {
 		for _, off := range offsets {
@@ -326,7 +298,6 @@ func (d *DB) MarkSent(ctx context.Context, itemID int64, offsets []time.Duration
 	})
 }
 
-// Unmark implements ports.ReminderLog.
 func (d *DB) Unmark(ctx context.Context, itemID int64, offsets []time.Duration) error {
 	return d.inTx(ctx, func(tx *sql.Tx) error {
 		for _, off := range offsets {
@@ -340,9 +311,6 @@ func (d *DB) Unmark(ctx context.Context, itemID int64, offsets []time.Duration) 
 	})
 }
 
-// ---- secrets --------------------------------------------------------------
-
-// GetSecret implements secrets.Store.
 func (d *DB) GetSecret(ctx context.Context, name string) ([]byte, error) {
 	var blob []byte
 	err := d.db.QueryRowContext(ctx, `SELECT value FROM secrets WHERE name = ?`, name).Scan(&blob)
@@ -352,7 +320,6 @@ func (d *DB) GetSecret(ctx context.Context, name string) ([]byte, error) {
 	return blob, err
 }
 
-// PutSecret implements secrets.Store.
 func (d *DB) PutSecret(ctx context.Context, name string, blob []byte, at time.Time) error {
 	_, err := d.db.ExecContext(ctx, `INSERT INTO secrets (name, value, updated_at) VALUES (?, ?, ?)
 		ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
@@ -360,13 +327,11 @@ func (d *DB) PutSecret(ctx context.Context, name string, blob []byte, at time.Ti
 	return err
 }
 
-// DeleteSecret implements secrets.Store.
 func (d *DB) DeleteSecret(ctx context.Context, name string) error {
 	_, err := d.db.ExecContext(ctx, `DELETE FROM secrets WHERE name = ?`, name)
 	return err
 }
 
-// ListSecrets implements secrets.Store.
 func (d *DB) ListSecrets(ctx context.Context) ([]string, error) {
 	rows, err := d.db.QueryContext(ctx, `SELECT name FROM secrets ORDER BY name`)
 	if err != nil {

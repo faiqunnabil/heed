@@ -170,18 +170,15 @@ func TestQuietHours(t *testing.T) {
 	p := policy()
 	p.Quiet = reminder.QuietHours{Enabled: true, Start: 23 * time.Hour, End: 6 * time.Hour}
 
-	// 02:00 local: quiet. A deadline 20h away is deferred...
 	now := at(2, 0)
 	far := item(1, now.Add(20*time.Hour))
 	if got := reminder.Evaluate(p, now, []domain.Item{far}, nil); len(got) != 0 {
 		t.Fatalf("expected deferral during quiet hours, got %+v", got)
 	}
-	// ...but a deadline 90 minutes away is urgent and goes through.
 	near := item(2, now.Add(90*time.Minute))
 	if got := reminder.Evaluate(p, now, []domain.Item{near}, nil); len(got) != 1 {
 		t.Fatalf("expected urgent reminder during quiet hours, got %+v", got)
 	}
-	// After quiet hours the deferred reminder is delivered (not lost).
 	morning := at(7, 0)
 	far2 := item(1, morning.Add(20*time.Hour))
 	if got := reminder.Evaluate(p, morning, []domain.Item{far2}, nil); len(got) != 1 {

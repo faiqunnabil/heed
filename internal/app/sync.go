@@ -1,5 +1,3 @@
-// Package app contains the use cases of Heed. It orchestrates the domain,
-// the reminder engine and the ports, and knows nothing about Discord, SQL or HTTP.
 package app
 
 import (
@@ -13,23 +11,19 @@ import (
 	"heed/internal/ports"
 )
 
-// gracePast: items first seen more than this long after their deadline are
-// not worth storing.
 const gracePast = 24 * time.Hour
 
-// SyncReport summarises one synchronisation run.
 type SyncReport struct {
 	Source   domain.Source
 	At       time.Time
-	Fetched  int // distinct items returned by the source
+	Fetched  int
 	Added    int
 	Updated  int
-	Reopened int // items that had disappeared and are back
-	Removed  int // open future items that disappeared from the source
-	Ignored  int // already long overdue or without identifier
+	Reopened int
+	Removed  int
+	Ignored  int
 }
 
-// Syncer pulls a Source and reconciles the repository with it.
 type Syncer struct {
 	src    ports.Source
 	repo   ports.ItemRepository
@@ -38,7 +32,6 @@ type Syncer struct {
 	log    *slog.Logger
 }
 
-// NewSyncer creates a Syncer. health may be nil.
 func NewSyncer(src ports.Source, repo ports.ItemRepository, clk clock.Clock, health *Health, log *slog.Logger) *Syncer {
 	if log == nil {
 		log = slog.Default()
@@ -46,7 +39,6 @@ func NewSyncer(src ports.Source, repo ports.ItemRepository, clk clock.Clock, hea
 	return &Syncer{src: src, repo: repo, clock: clk, health: health, log: log}
 }
 
-// Run performs one synchronisation.
 func (s *Syncer) Run(ctx context.Context) (SyncReport, error) {
 	now := s.clock.Now()
 	rep := SyncReport{Source: s.src.Name(), At: now}
@@ -82,22 +74,10 @@ func (s *Syncer) Run(ctx context.Context) (SyncReport, error) {
 	return rep, nil
 }
 
-// planSync computes the changes needed to bring existing in line with fetched.
-// It is a pure function so the reconciliation rules can be tested without I/O.
-//
-// Rules:
-//   - New items are inserted unless they are long overdue.
-//   - Changed items are updated. A changed deadline re-arms the reminders.
-//   - Open items that vanished from a NON-EMPTY feed and are not yet due are
-//     marked removed. An empty feed is never trusted to mean "everything was
-//     deleted" (it is more likely a broken export).
-//   - Removed items that reappear are reopened.
-//   - Items the user marked done or dismissed keep that status.
 func planSync(now time.Time, src domain.Source, existing, fetched []domain.Item) (ports.ChangeSet, SyncReport) {
 	rep := SyncReport{Source: src, At: now}
 	cs := ports.ChangeSet{At: now}
 
-	// De-duplicate by external ID: first position, last content.
 	var order []string
 	latest := make(map[string]domain.Item, len(fetched))
 	for _, f := range fetched {

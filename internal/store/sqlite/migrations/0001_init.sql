@@ -1,5 +1,3 @@
--- Initial schema. All timestamps are Unix seconds (UTC); 0 means "not set".
-
 CREATE TABLE items (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     source        TEXT    NOT NULL,
@@ -19,7 +17,6 @@ CREATE TABLE items (
 
 CREATE INDEX idx_items_status_due ON items (status, due_at);
 
--- Which reminder offsets were already delivered for an item.
 CREATE TABLE reminders_sent (
     item_id        INTEGER NOT NULL REFERENCES items (id) ON DELETE CASCADE,
     offset_seconds INTEGER NOT NULL,
@@ -27,7 +24,6 @@ CREATE TABLE reminders_sent (
     PRIMARY KEY (item_id, offset_seconds)
 ) WITHOUT ROWID;
 
--- Encrypted user credentials (see internal/secrets).
 CREATE TABLE secrets (
     name       TEXT    PRIMARY KEY,
     value      BLOB    NOT NULL,
