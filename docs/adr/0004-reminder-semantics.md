@@ -1,25 +1,27 @@
-# ADR 0004: Semantik pengingat
+# ADR 0004: Reminder semantics
 
-**Status:** diterima
+**Status:** Accepted
 
-## Konteks
+## Context
 
-Pengingat yang salah punya dua kegagalan buruk: terlewat (tugas terlambat) dan membanjiri
-(pengguna mematikan bot). Bot juga bisa mati, Discord bisa gagal, dan dosen bisa mengubah tenggat.
+A faulty reminder system fails in two harmful ways: it misses deadlines, or it floods the user
+until they mute the bot. The bot can also go down, Discord can fail, and lecturers can change
+deadlines.
 
-## Keputusan
+## Decision
 
-1. **Mesin murni.** `reminder.Evaluate(policy, now, items, sent)` tidak melakukan I/O dan tidak
-   membaca jam.
-2. **Satu pesan per item per evaluasi.** Bila beberapa offset terlewat sekaligus, kirim yang
-   paling mendesak dan tandai semuanya.
-3. **Catat, kirim, rollback bila gagal.** Kegagalan pengiriman dicoba lagi; kegagalan database
-   tidak menyebabkan pengiriman berulang tiap menit. Risiko sisanya (proses mati tepat di antara
-   mencatat dan mengirim) menghilangkan satu pengingat, dan itu kita terima karena sangat jarang.
-4. **Jam tenang menunda, tidak membuang,** dan tidak berlaku untuk tenggat yang sudah sangat dekat.
-5. **Tenggat berubah → riwayat pengingat dan penundaan di-reset,** karena offset lama tidak lagi bermakna.
-6. **Feed kosong tidak dipercaya** sebagai tanda semua tugas dihapus.
+1. **Pure engine.** `reminder.Evaluate(policy, now, items, sent)` performs no I/O and never reads
+   the clock.
+2. **One message per item per evaluation.** When several offsets elapse at once, send the most
+   urgent one and mark all of them handled.
+3. **Record, send, roll back on failure.** Delivery failures are retried; database failures never
+   cause a reminder to be resent every minute. The residual risk, a crash between recording and
+   sending, loses a single reminder and is accepted because it is rare.
+4. **Quiet hours defer, never drop,** and do not apply to deadlines that are already very close.
+5. **A changed deadline resets reminder history and snoozes,** because the old offsets no longer
+   apply.
+6. **An empty feed is never trusted** as a signal that every task was deleted.
 
-## Konsekuensi
+## Consequences
 
-Perilaku dapat diuji dengan tabel kasus dan jam palsu; semua aturan di atas punya test.
+Behavior is testable with case tables and a fake clock, and every rule above is covered by tests.

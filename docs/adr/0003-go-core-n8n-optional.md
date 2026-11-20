@@ -1,27 +1,26 @@
-# ADR 0003: Inti Go; n8n hanya opsional
+# ADR 0003: Go core, n8n optional
 
-**Status:** diterima
+**Status:** Accepted
 
-## Konteks
+## Context
 
-n8n menggoda untuk menyambung banyak layanan, tetapi:
+n8n is attractive for wiring many services together, but:
 
-- Chat Discord yang interaktif (slash command, tombol, modal) butuh koneksi gateway yang selalu
-  hidup; n8n tidak punya trigger Discord yang andal untuk itu.
-- Mesin pengingat memiliki state dan aturan halus (idempotensi, penundaan, jam tenang) yang lebih
-  jelas dan lebih mudah diuji sebagai kode.
-- Pengguna lain harus bisa memasang tool ini dengan sedikit langkah. Menambah n8n berarti
-  satu sistem lagi untuk dipasang, dikonfigurasi, dan dirawat. Lisensinya juga bukan open source
-  versi OSI.
+- Interactive Discord chat (slash commands, buttons, modals) requires an always-on gateway
+  connection, and n8n has no reliable Discord trigger for it.
+- The reminder engine carries state and subtle rules (idempotency, snoozing, quiet hours) that are
+  clearer and easier to test as code.
+- Other users must be able to install Heed in a few steps. Adding n8n means one more system to
+  install, configure, and maintain, and its license is not OSI-approved open source.
 
-## Keputusan
+## Decision
 
-Inti dibuat dengan Go. n8n (atau alat serupa) boleh dipasang **di samping**, tidak pernah di dalam:
-Heed akan menyediakan webhook keluar dan API HTTP kecil (kirim notifikasi, tambah item) pada
-tahap berikutnya, sehingga pengguna yang mau bisa menyambungkan Gmail, Notion, dan lainnya
-lewat n8n tanpa mengubah inti.
+The core is written in Go. n8n or a similar tool may run **alongside** Heed, never inside it. Heed
+will provide outbound webhooks and a small HTTP API (send a notification, add an item) in a later
+milestone, so users can connect Gmail, Notion, and other services through n8n without changing
+the core.
 
-## Konsekuensi
+## Consequences
 
-- Produk berdiri sendiri; n8n tidak menjadi syarat.
-- Integrasi pihak ketiga yang berat (mis. Gmail) bisa tumbuh sebagai alur n8n, bukan kode Go.
+- The product stands on its own; n8n is never a requirement.
+- Heavy third-party integrations such as Gmail can grow as n8n workflows rather than Go code.
