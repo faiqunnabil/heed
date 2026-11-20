@@ -1,20 +1,20 @@
-# Arsitektur
+# Architecture
 
-Heed memakai arsitektur **heksagonal** (ports and adapters). Aturan utamanya satu:
-**dependensi hanya menunjuk ke dalam.** Inti tidak tahu Discord, SQL, atau HTTP ada.
+Heed follows a **hexagonal** (ports and adapters) architecture with one governing rule:
+**dependencies point inward only.** The core has no knowledge of Discord, SQL, or HTTP.
 
 ```mermaid
 flowchart LR
-  subgraph Adapters[Adapter - dunia luar]
+  subgraph Adapters[Adapters - outside world]
     D[adapters/discord]
     B[source/brone]
     S[store/sqlite]
     M[store/memory]
   end
-  subgraph Core[Inti]
+  subgraph Core[Core]
     APP[app<br/>Syncer, Reminders, Tasks, Health]
-    R[reminder<br/>mesin murni]
-    P[ports<br/>interface]
+    R[reminder<br/>pure engine]
+    P[ports<br/>interfaces]
     DOM[domain]
   end
   CMD[cmd/heed<br/>composition root]
@@ -32,77 +32,78 @@ flowchart LR
   PR --> R
 ```
 
-## Peta paket
+## Package map
 
-| Paket | Peran | Dependensi eksternal |
+| Package | Responsibility | External dependencies |
 |---|---|---|
-| `domain` | Tipe bisnis: `Item`, `Status`, `Source` | tidak ada |
-| `reminder` | **Mesin pengingat murni**: input data, output keputusan | tidak ada |
-| `ports` | Interface ke dunia luar: `Source`, `ItemRepository`, `ReminderLog`, `Notifier` | tidak ada |
-| `app` | Use case: `Syncer`, `Reminders`, `Tasks`, `Health` | tidak ada |
-| `present` | Format teks Indonesia (durasi, tenggat, daftar) tanpa tipe Discord | tidak ada |
-| `config` | Konfigurasi dari environment, divalidasi sekaligus | tidak ada |
-| `secrets` | Enkripsi AES-256-GCM dan `Vault` | tidak ada |
-| `ical` | Parser iCalendar (subset yang dipakai Moodle) | tidak ada |
-| `scheduler` | Pekerjaan periodik dengan jitter, tahan error dan panic | tidak ada |
-| `source/brone` | Adapter: URL ekspor kalender Moodle → `domain.Item` | tidak ada |
-| `store/sqlite` | Adapter: SQLite lewat `database/sql` + migrasi tertanam | driver `modernc.org/sqlite` (di `cmd`) |
-| `store/memory` | Adapter untuk test | tidak ada |
-| `adapters/discord` | Adapter: slash command, tombol, notifikasi | `discordgo` |
-| `cmd/heed` | Composition root dan CLI | — |
+| `domain` | Business types: `Item`, `Status`, `Source` | None |
+| `reminder` | **Pure reminder engine**: data in, decisions out | None |
+| `ports` | Interfaces to the outside world: `Source`, `ItemRepository`, `ReminderLog`, `Notifier` | None |
+| `app` | Use cases: `Syncer`, `Reminders`, `Tasks`, `Health` | None |
+| `present` | Indonesian text formatting (durations, deadlines, lists) with no Discord types | None |
+| `config` | Environment configuration, validated in a single pass | None |
+| `secrets` | AES-256-GCM encryption and the `Vault` | None |
+| `ical` | iCalendar parser for the subset Moodle emits | None |
+| `scheduler` | Periodic jobs with jitter and error and panic recovery | None |
+| `source/brone` | Adapter: Moodle calendar export URL to `domain.Item` | None |
+| `store/sqlite` | Adapter: SQLite through `database/sql` with embedded migrations | `modernc.org/sqlite` driver (linked in `cmd`) |
+| `store/memory` | Adapter for tests | None |
+| `adapters/discord` | Adapter: slash commands, buttons, notifications | `discordgo` |
+| `cmd/heed` | Composition root and CLI | — |
 
-Hanya dua paket yang menyentuh pustaka pihak ketiga, dan keduanya adapter.
-Mengganti Discord dengan Telegram berarti menulis satu adapter baru yang memenuhi `ports.Notifier`
-dan memanggil `app.Tasks`; inti tidak berubah.
+Only two packages touch third-party libraries, and both are adapters. Replacing Discord with
+another chat platform means writing one adapter that satisfies `ports.Notifier` and calls
+`app.Tasks`; the core stays unchanged.
 
-## Alur utama
+## Primary flows
 
-**Sinkronisasi** (`app.Syncer`, tiap ~20 menit dengan jitter)
+**Synchronization** (`app.Syncer`, every ~20 minutes with jitter)
 
-1. `Source.Fetch` mengambil snapshot lengkap dari Brone.
-2. `planSync` (fungsi murni) membandingkannya dengan database menjadi sebuah `ChangeSet`.
-3. `ItemRepository.Apply` menjalankannya dalam satu transaksi.
+1. `Source.Fetch` retrieves a full snapshot from Brone.
+2. `planSync`, a pure function, diffs it against the database into a `ChangeSet`.
+3. `ItemRepository.Apply` commits it in a single transaction.
 
-Aturan rekonsiliasi: item baru disimpan; item berubah diperbarui; **tenggat berubah mengaktifkan
-ulang pengingat**; item terbuka yang hilang dari feed *yang tidak kosong* ditandai `removed`;
-feed kosong tidak pernah dianggap "semua tugas dihapus"; item yang kamu tandai selesai atau abaikan
-tidak disentuh.
+Reconciliation rules: new items are stored; changed items are updated; **a changed deadline re-arms
+its reminders**; open items missing from a *non-empty* feed are marked `removed`; an empty feed is
+never interpreted as "every task was deleted"; items the user marked done or dismissed are left
+untouched.
 
-**Pengingat** (`app.Reminders.Tick`, tiap menit)
+**Reminders** (`app.Reminders.Tick`, every minute)
 
-1. Ambil item terbuka dan riwayat pengingat yang sudah terkirim.
-2. `reminder.Evaluate` memutuskan apa yang jatuh tempo (lihat aturan di bawah).
-3. Untuk tiap keputusan: **catat → kirim → rollback bila gagal.** Kegagalan Discord berarti dicoba
-   lagi di tick berikutnya; kegagalan database tidak pernah membuat pengingat terkirim berulang.
+1. Load open items and the history of delivered reminders.
+2. `reminder.Evaluate` decides what is due (see the rules below).
+3. For each decision: **record, send, roll back on failure.** A Discord failure is retried on the
+   next tick; a database failure never causes a reminder to be delivered repeatedly.
 
-**Tombol** → `Bot.handleComponent` → `app.Tasks` (`Complete`, `Dismiss`, `Snooze`) → pesan asli
-diperbarui dan tombolnya dihapus agar tidak bisa ditekan dua kali.
+**Buttons**: `Bot.handleComponent` calls `app.Tasks` (`Complete`, `Dismiss`, `Snooze`), then updates
+the original message and removes its buttons so the action cannot be applied twice.
 
-## Aturan mesin pengingat
+## Reminder engine rules
 
-- Hanya item `open`, belum lewat tenggat, dan tidak sedang ditunda.
-- Tiap offset (mis. 3d/1d/3h) berbunyi paling banyak sekali per item.
-- Bila beberapa offset terlewat sekaligus (bot mati, item baru ditemukan), **hanya satu** pesan
-  yang dikirim, untuk offset paling mendesak; semuanya ditandai selesai.
-- Jam tenang menunda pengingat, kecuali tenggat lebih dekat dari `HEED_QUIET_URGENT_WITHIN`.
-  Pengingat yang ditunda tidak hilang.
-- Penundaan yang berakhir menghasilkan pesan "penundaan selesai" bila tidak ada hal lain yang jatuh tempo.
-- Penundaan tidak pernah melewati tenggat (dipotong menjadi tenggat - 5 menit).
+- Only `open` items that are not overdue and not snoozed are considered.
+- Each offset (for example 3d, 1d, 3h) fires at most once per item.
+- When several offsets elapse at once (the bot was offline or the item was discovered late),
+  **only one** message is sent, for the most urgent offset, and all of them are marked handled.
+- Quiet hours defer reminders unless the deadline is closer than `HEED_QUIET_URGENT_WITHIN`.
+  Deferred reminders are never dropped.
+- An expired snooze produces a "snooze ended" message when nothing else is due.
+- A snooze never extends past the deadline; it is clamped to the deadline minus 5 minutes.
 
-## Strategi pengujian
+## Testing strategy
 
-| Lapisan | Cara |
+| Layer | Approach |
 |---|---|
-| `reminder`, `present`, `config`, `secrets` | Unit test tabel, tanpa I/O |
-| `ical`, `source/brone` | Fixture sintetis; `httptest` TLS; ada test bahwa **token tidak pernah bocor** ke error |
-| `app` | `store/memory` + sumber dan notifier palsu + `clock.Fake` |
-| `store/sqlite` | Test integrasi dengan build tag `integration` (driver sungguhan, di CI) |
-| `adapters/discord` | Bagian murni (otorisasi, custom ID, definisi command) |
+| `reminder`, `present`, `config`, `secrets` | Table-driven unit tests with no I/O |
+| `ical`, `source/brone` | Synthetic fixtures and TLS `httptest`, including a test that **tokens never leak** into errors |
+| `app` | `store/memory` with fake sources and notifiers and `clock.Fake` |
+| `store/sqlite` | Integration tests behind the `integration` build tag, using the real driver in CI |
+| `adapters/discord` | Pure parts: authorization, custom IDs, command definitions |
 
-## Titik perluasan
+## Extension points
 
-- **Sumber data baru** (SIAM, Google Calendar): implementasikan `ports.Source` (atau antarmuka
-  baru bila bentuk datanya berbeda) dan daftarkan di `cmd/heed/runtime.go`.
-- **Platform chat baru**: adapter baru yang memanggil `app.Tasks` dan memenuhi `ports.Notifier`.
-- **Agen `/ask`**: lihat [agent.md](agent.md). Use case di `app` sudah menjadi pintu masuk tunggal.
-- **Integrasi eksternal (mis. n8n)**: lihat [ADR 0003](adr/0003-go-core-n8n-optional.md).
+- **New data sources** (SIAM, Google Calendar): implement `ports.Source`, or a new interface when
+  the data shape differs, and register it in `cmd/heed/runtime.go`.
+- **New chat platforms**: a new adapter that calls `app.Tasks` and satisfies `ports.Notifier`.
+- **The `/ask` agent**: see [agent.md](agent.md). The use cases in `app` are already the single
+  entry point.
+- **External integrations such as n8n**: see [ADR 0003](adr/0003-go-core-n8n-optional.md).
