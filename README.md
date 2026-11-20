@@ -1,152 +1,277 @@
 # Heed
 
-Asisten akademik pribadi untuk mahasiswa Universitas Brawijaya, hidup di Discord.
-Self-host, satu instance untuk satu orang, tanpa menyimpan password siapa pun.
+**A self-hosted academic assistant for Universitas Brawijaya students, delivered through Discord.**
 
-> Proyek independen, tidak berafiliasi dengan Universitas Brawijaya.
+[![CI](https://github.com/Ablebil/heed/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/Ablebil/heed/actions/workflows/ci.yml)
+![Go 1.26](https://img.shields.io/badge/Go-1.26-00add8?logo=go&logoColor=white)
+![Platforms](https://img.shields.io/badge/platforms-linux%20%7C%20windows%20%7C%20macOS-2ea44f)
+![Docker](https://img.shields.io/badge/docker-distroless%20nonroot-2496ed?logo=docker&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**Status: v0.1 (kerangka + pengingat deadline Brone).** Lihat [roadmap](docs/roadmap.md).
+Heed pulls assignments and deadlines from Brone, the Moodle-based e-learning platform at
+Universitas Brawijaya, and pushes timely reminders to a private Discord channel. Each person runs
+their own instance with their own bot, database, and encryption key, so no credentials are ever
+shared with a third party. Brone access uses the Moodle calendar export URL, never a password.
 
-## Yang sudah bisa
+The bot interface is in Indonesian. Schedule, attendance, and Google Calendar support are planned;
+see the [roadmap](docs/roadmap.md).
 
-- Mengambil tugas dan deadline dari **Brone** lewat URL ekspor kalender Moodle (tanpa password).
-- **Pengingat bertingkat** sebelum tenggat (default 3 hari, 1 hari, 3 jam) dengan tombol
-  ✅ Selesai · ⏰ Tunda 1/3 jam · 🙈 Abaikan.
-- Jam tenang (default 23.00-06.00); tenggat yang sudah dekat tetap diingatkan.
-- Slash command: `/tugas [rentang]`, `/status`, `/ping`.
-- Kredensial disimpan **terenkripsi** (AES-256-GCM); kunci hanya ada di environment.
+> Independent project, not affiliated with Universitas Brawijaya.
 
-Belum ada: presensi SIAM, Google Calendar, `/ask`. Semuanya ada di [roadmap](docs/roadmap.md).
+## Contents
 
-## Cara kerja singkat
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Getting started](#getting-started)
+- [Commands](#commands)
+- [Configuration](#configuration)
+- [Security](#security)
+- [Troubleshooting](#troubleshooting)
+- [Project structure](#project-structure)
+- [Technical overview](#technical-overview)
+- [Development](#development)
+- [Documentation](#documentation)
+- [License](#license)
+
+## Features
+
+- **Brone sync.** Assignments and deadlines are read from the Moodle calendar export every 20
+  minutes by default. An empty or invalid feed is never treated as "every assignment was deleted".
+- **Tiered reminders.** Reminders fire 3 days, 1 day, and 3 hours before a deadline by default.
+  When several offsets elapse at once, only the most urgent one is sent.
+- **Actionable cards.** Each reminder is an embed with the course, an absolute and relative
+  deadline in WIB, WITA, or WIT, a link to Brone, and buttons to mark it done, snooze it for 1 or
+  3 hours, or dismiss it.
+- **Quiet hours.** Reminders are deferred between 23:00 and 06:00 by default, unless the deadline
+  is less than 2 hours away. Deferred reminders are never dropped.
+- **Deadline changes.** When a lecturer moves a deadline, reminders are re-armed against the new
+  date.
+- **Encrypted secrets.** Credentials are stored with AES-256-GCM. The key lives only in the
+  environment and never in the database.
+- **Single-owner access.** The bot serves one channel and, optionally, one Discord user. Everyone
+  else is rejected without seeing any data.
+
+## How it works
 
 ```
-Brone (iCal)  ──►  sinkronisasi tiap ~20 menit  ──►  SQLite
-                                                        │
-                      pengingat dicek tiap menit  ◄─────┘
+Brone (iCal)  ──►  sync every ~20 minutes  ──►  SQLite
+                                                   │
+                  reminders evaluated every minute ◄┘
                                 │
-                         Discord (channel privatmu)
+                     Discord (your private channel)
 ```
 
-Arsitektur lengkap: [docs/architecture.md](docs/architecture.md).
+The reminder engine is a pure function of its inputs. Delivery follows record, send, and roll back
+on failure, so a Discord outage never loses a reminder and a restart never duplicates one. See
+[docs/architecture.md](docs/architecture.md) for the full design.
 
-## Memulai
+## Getting started
 
-### 1. Buat bot Discord
+### Requirements
 
-1. Buka <https://discord.com/developers/applications> → **New Application**.
-2. Menu **Bot** → **Reset Token** → salin tokennya (ini rahasia).
-   Tidak perlu mengaktifkan Privileged Gateway Intents apa pun.
-3. Menu **OAuth2** → undang bot ke servermu dengan URL ini (ganti `APP_ID` dengan *Application ID*):
+- Docker with Compose, or Go 1.26 or later to build from source
+- A Discord account and a server where you can add bots
+- A Brone account
+
+### 1. Create a Discord bot
+
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and select
+   **New Application**.
+2. Under **Bot**, select **Reset Token** and copy the token. No privileged gateway intents are
+   required.
+3. Invite the bot with the following URL, replacing `APP_ID` with the application ID:
 
    ```
    https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot%20applications.commands&permissions=19456
    ```
 
-   Izin `19456` = View Channel + Send Messages + Embed Links.
-4. Buat **channel privat** hanya untukmu dan bot. Satu bot melayani satu channel.
-5. Di Discord aktifkan *Settings → Advanced → Developer Mode*, lalu klik kanan untuk menyalin
-   ID **channel**, **server**, dan **akunmu**.
+   Permission `19456` grants View Channel, Send Messages, and Embed Links.
+4. Create a **private channel** for you and the bot. One bot serves one channel.
+5. Enable **Settings → Advanced → Developer Mode** in Discord, then copy the channel, server, and
+   user IDs from their context menus.
 
-> Dua orang ingin memakai? Jalankan **dua instance** (dua bot Discord, dua `.env`, dua volume).
-> Tidak ada data yang dibagi, jadi tidak perlu pengecekan pengguna di dalam kode.
+To serve two people, run two instances with separate bots, `.env` files, and volumes.
 
-### 2. Ambil URL kalender Brone
+### 2. Get the Brone calendar URL
 
-Di Brone: **Kalender → Ekspor kalender** (nama menu bisa sedikit berbeda).
-Pilih *Semua acara* dan rentang waktu *Terbaru dan 60 hari ke depan*, lalu **Dapatkan URL kalender**
-dan salin. URL itu berisi token pribadi, **perlakukan seperti password**: siapa pun yang
-memilikinya bisa membaca kalendermu. Kamu bisa mencabutnya kapan saja dengan membuat URL baru.
+In Brone, open **Calendar → Export calendar**, select all events for recent and upcoming dates, then
+select **Get calendar URL**. The URL embeds a personal token: treat it like a password. You can
+revoke it at any time by generating a new one.
 
-### 3. Konfigurasi
+### 3. Configure
 
 ```bash
 cp .env.example .env
-docker compose build                  # pertama kali: mengunduh dependensi (tidak perlu Go di komputermu)
-docker compose run --rm heed keygen   # salin hasilnya ke HEED_ENCRYPTION_KEY di .env
-# isi juga HEED_DISCORD_TOKEN, HEED_DISCORD_CHANNEL_ID, HEED_DISCORD_OWNER_ID, HEED_DISCORD_GUILD_ID
+docker compose build
+docker compose run --rm heed keygen
 ```
 
-Simpan URL kalender sebagai secret terenkripsi. Memakai pipe supaya tidak terlihat di layar
-dan tidak masuk riwayat shell:
+Copy the generated key into `HEED_ENCRYPTION_KEY`, then set `HEED_DISCORD_TOKEN`,
+`HEED_DISCORD_CHANNEL_ID`, `HEED_DISCORD_OWNER_ID`, and `HEED_DISCORD_GUILD_ID` in `.env`.
+
+Store the calendar URL as an encrypted secret. Reading it from a hidden prompt keeps it off the
+screen and out of shell history:
 
 ```bash
 read -rs URL && printf %s "$URL" | docker compose run --rm -T heed secret set brone_ical_url
 ```
 
-Uji dulu tanpa menyimpan apa pun:
+Verify the feed without writing anything:
 
 ```bash
 docker compose run --rm heed sync --check
 ```
 
-### 4. Jalankan
+### 4. Run
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 docker compose logs -f
 ```
 
-Tanpa Docker (butuh Go 1.26+):
+To run without Docker:
 
 ```bash
-make tidy && make build && make run
+make build
+make run
 ```
 
-Saat pertama berjalan, semua tugas yang sudah masuk jendela pengingat akan mendapat **satu**
-pesan (offset paling mendesak), jadi wajar kalau beberapa pesan muncul sekaligus.
+On first start, every assignment already inside a reminder window receives a single message for
+its most urgent offset, so several messages may arrive at once.
 
-## Perintah
+## Commands
 
-| Perintah | Fungsi |
+### Discord
+
+| Command | Description |
 |---|---|
-| `/tugas [rentang]` | Daftar tugas: 7 hari (default), 30 hari, atau semua |
-| `/status` | Versi, status sinkronisasi terakhir, jumlah tugas terbuka |
-| `/ping` | Cek bot hidup |
-| `heed serve` | Jalankan bot |
-| `heed sync [--check]` | Sinkronisasi sekali / hanya uji |
-| `heed secret set\|list\|delete` | Kelola secret terenkripsi |
-| `heed keygen` | Buat kunci enkripsi baru |
+| `/tugas [rentang]` | Upcoming assignments for the next 7 days (default), 30 days, or all |
+| `/status` | Version, uptime, time zone, open assignments, and last sync result |
+| `/ping` | Liveness check |
 
-## Konfigurasi
+### CLI
 
-Semua lewat environment variable; daftar lengkap dan penjelasannya ada di [.env.example](.env.example).
-
-## Keamanan
-
-- Password UB **tidak** dipakai di versi ini. URL kalender Brone adalah satu-satunya kredensial,
-  disimpan terenkripsi, tidak pernah ditulis ke log atau pesan error.
-- Jangan pernah mengirim password atau token lewat chat Discord.
-- Bot hanya melayani satu channel (dan satu pemilik bila `HEED_DISCORD_OWNER_ID` diisi).
-- Container berjalan sebagai non-root, filesystem read-only, tanpa capability tambahan.
-- Jangan commit `.env` atau folder `data/`.
-
-## Pemecahan masalah
-
-| Gejala | Penyebab umum |
+| Command | Description |
 |---|---|
-| `/status` menampilkan ❌ Brone | URL kalender salah, atau token sudah dibuat ulang. Ambil URL baru lalu `secret set` lagi. |
-| `did not return a calendar` | URL mengarah ke halaman login, bukan ke file kalender. |
-| Slash command tidak muncul | Isi `HEED_DISCORD_GUILD_ID` (instan). Tanpa itu, pendaftaran global bisa lama. |
-| `Bot ini hanya melayani channel...` | Perintah dijalankan di channel/akun yang tidak cocok dengan konfigurasi. |
-| Pengingat tidak datang | Cek jam tenang dan zona waktu; jalankan `/status`. |
+| `heed serve` | Run the bot and scheduler |
+| `heed sync [--check]` | Run one sync, or validate the feed without saving |
+| `heed secret set\|list\|delete <name>` | Manage encrypted secrets; values are read from stdin |
+| `heed keygen` | Generate a new encryption key |
+| `heed version` | Print the version |
 
-## Pengembangan
+## Configuration
+
+All configuration is read from environment variables and validated at startup; every problem is
+reported in a single message. See [.env.example](.env.example) for the annotated list.
+
+| Variable | Required | Default |
+|---|---|---|
+| `HEED_ENCRYPTION_KEY` | Yes | — |
+| `HEED_DISCORD_TOKEN` | Yes | — |
+| `HEED_DISCORD_CHANNEL_ID` | Yes | — |
+| `HEED_DISCORD_OWNER_ID` | Recommended | — |
+| `HEED_DISCORD_GUILD_ID` | Recommended | — |
+| `HEED_TIMEZONE` | No | `Asia/Jakarta` |
+| `HEED_REMINDER_OFFSETS` | No | `3d,1d,3h` |
+| `HEED_QUIET_HOURS` | No | `23:00-06:00` |
+| `HEED_QUIET_URGENT_WITHIN` | No | `2h` |
+| `HEED_SYNC_INTERVAL` | No | `20m` (minimum `5m`) |
+| `HEED_REMINDER_INTERVAL` | No | `1m` |
+| `HEED_LOG_LEVEL` | No | `info` |
+| `HEED_LOG_FORMAT` | No | `text` |
+| `HEED_DATA_DIR` | No | `./data` (`/data` in Docker) |
+
+## Security
+
+- No UB password is used. The Brone calendar URL is the only credential; it is encrypted at rest
+  and stripped from every log line and error message.
+- Never send passwords or tokens through Discord.
+- The bot serves a single channel, and a single owner when `HEED_DISCORD_OWNER_ID` is set.
+- The container runs as a non-root user on a distroless image with a read-only filesystem and all
+  capabilities dropped.
+- Never commit `.env` or the `data/` directory.
+- Back up `HEED_ENCRYPTION_KEY` separately from the database. Losing it means every secret must be
+  entered again.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| `/status` reports a Brone failure | The calendar URL is wrong or its token was regenerated. Fetch a new URL and run `secret set` again. |
+| `did not return a calendar` | The URL points to a login page instead of the calendar file. |
+| Slash commands do not appear | Set `HEED_DISCORD_GUILD_ID` for immediate registration; global registration can take up to an hour. |
+| The bot replies that it only serves another channel | The command was run from a channel or account that does not match the configuration. |
+| Reminders do not arrive | Check quiet hours and the time zone, then run `/status`. |
+
+## Project structure
+
+```
+heed/
+├── cmd/heed/                 Composition root and CLI
+├── internal/
+│   ├── domain/               Business types: Item, Status, Source
+│   ├── reminder/             Pure reminder engine
+│   ├── ports/                Interfaces to the outside world
+│   ├── app/                  Use cases: Syncer, Reminders, Tasks, Health
+│   ├── present/              Indonesian text and card formatting
+│   ├── config/               Environment parsing and validation
+│   ├── secrets/              AES-256-GCM encryption and vault
+│   ├── ical/                 iCalendar parser
+│   ├── scheduler/            Periodic jobs with recovery
+│   ├── clock/                Real and fake clocks
+│   ├── source/brone/         Brone calendar source
+│   ├── store/sqlite/         SQLite store with embedded migrations
+│   ├── store/memory/         In-memory store for tests
+│   └── adapters/discord/     Slash commands, buttons, notifications
+├── docs/                     PRD, architecture, ADRs, roadmap, first-run checklist
+├── Dockerfile                Multi-stage build to a distroless image
+├── docker-compose.yml        Single-instance deployment
+├── Makefile                  Build, test, and check targets
+└── LICENSE                   MIT License
+```
+
+## Technical overview
+
+| Area | Approach |
+|---|---|
+| Architecture | Hexagonal (ports and adapters). The core depends only on the standard library and interfaces in `ports` |
+| Dependencies | Two third-party libraries, both in adapters: `discordgo` and the pure-Go `modernc.org/sqlite` driver |
+| Storage | SQLite in WAL mode with a single connection, forward-only migrations embedded in the binary, timestamps as Unix seconds UTC |
+| Reminders | Deterministic engine driven by an injected clock, with at-least-once delivery and database-level deduplication |
+| Sync | Pure `planSync` diff applied in one transaction, with tolerance for empty or broken feeds |
+| Secrets | AES-256-GCM with the secret name as additional authenticated data |
+| Networking | HTTPS only, 5 MiB response limit, bounded redirects and timeouts, tokens stripped from errors |
+| Packaging | Static binary with CGO disabled and an embedded time zone database, shipped on `distroless/static` as a non-root user |
+
+## Development
 
 ```bash
-make tidy          # pertama kali: unduh dependensi, lalu commit go.mod dan go.sum
-make check         # gofmt + vet + test -race (sama dengan CI)
-make integration   # test SQLite sungguhan
+make check         # gofmt, go vet, go test -race
+make integration   # SQLite integration tests against the real driver
+make build         # build ./bin/heed
+make help          # list all targets
 ```
 
-`go.mod` dan `go.sum` sengaja belum berisi dependensi; `make tidy` yang mengisinya.
-Commit keduanya supaya build reproduksibel dan CI (yang menolak go.mod tidak rapi) lolos.
+The race detector requires CGO; on machines without a C toolchain, run `make test` instead. CI
+runs formatting, vet, race-enabled unit tests, SQLite integration tests, a module tidiness check,
+and a Docker build with a smoke test on every pull request.
 
-Struktur dan aturan dependensi dijelaskan di [docs/architecture.md](docs/architecture.md);
-keputusan desain ada di [docs/adr](docs/adr). Inti aplikasi hanya memakai standard library;
-satu-satunya dependensi eksternal adalah `discordgo` dan driver SQLite `modernc.org/sqlite`
-(pure Go, tanpa CGO).
+Contributions follow a branch-per-change workflow: topic branches (`feat/`, `fix/`, `docs/`,
+`refactor/`, `chore/`) open pull requests into `dev`, and commits use
+[Conventional Commits](https://www.conventionalcommits.org/).
 
-## Lisensi
+## Documentation
 
-Belum dipilih. Tambahkan berkas `LICENSE` sebelum repositori dipublikasikan.
+| Document | Contents |
+|---|---|
+| [Product requirements](docs/PRD.md) | Goals, requirements, roadmap, risks, and open decisions |
+| [Architecture](docs/architecture.md) | Package map, data flows, and reminder rules |
+| [Architecture decisions](docs/adr) | ADRs 0001–0005 |
+| [Roadmap](docs/roadmap.md) | Milestones M0–M10 and feature backlog |
+| [First-run checklist](docs/first-run.md) | End-to-end verification on a real Discord server |
+| [Agent design](docs/agent.md) | Planned `/ask` agent and MCP server |
+
+## License
+
+Released under the [MIT License](LICENSE). Brone, SIAM, and Universitas Brawijaya names belong to
+their respective owners.
