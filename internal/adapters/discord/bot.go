@@ -11,12 +11,12 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	"ubot/internal/app"
-	"ubot/internal/clock"
-	"ubot/internal/domain"
-	"ubot/internal/ports"
-	"ubot/internal/present"
-	"ubot/internal/reminder"
+	"heed/internal/app"
+	"heed/internal/clock"
+	"heed/internal/domain"
+	"heed/internal/ports"
+	"heed/internal/present"
+	"heed/internal/reminder"
 )
 
 // Deps are the collaborators of the bot.

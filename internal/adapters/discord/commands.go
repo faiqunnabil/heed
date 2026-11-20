@@ -8,7 +8,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	"ubot/internal/present"
+	"heed/internal/present"
 )
 
 const (
@@ -122,7 +122,7 @@ func (b *Bot) cmdStatus(ctx context.Context, i *discordgo.InteractionCreate) {
 	}
 
 	b.replyEmbed(i, &discordgo.MessageEmbed{
-		Title: "ℹ️ Status ubot",
+		Title: "ℹ️ Status Heed",
 		Color: colorInfo,
 		Fields: []*discordgo.MessageEmbedField{
 			{Name: "Versi", Value: b.deps.Version, Inline: true},

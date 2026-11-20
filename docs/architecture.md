@@ -1,6 +1,6 @@
 # Arsitektur
 
-ubot memakai arsitektur **heksagonal** (ports and adapters). Aturan utamanya satu:
+Heed memakai arsitektur **heksagonal** (ports and adapters). Aturan utamanya satu:
 **dependensi hanya menunjuk ke dalam.** Inti tidak tahu Discord, SQL, atau HTTP ada.
 
 ```mermaid
@@ -17,7 +17,7 @@ flowchart LR
     P[ports<br/>interface]
     DOM[domain]
   end
-  CMD[cmd/ubot<br/>composition root]
+  CMD[cmd/heed<br/>composition root]
 
   CMD --> D & B & S & APP
   D --> APP
@@ -49,7 +49,7 @@ flowchart LR
 | `store/sqlite` | Adapter: SQLite lewat `database/sql` + migrasi tertanam | driver `modernc.org/sqlite` (di `cmd`) |
 | `store/memory` | Adapter untuk test | tidak ada |
 | `adapters/discord` | Adapter: slash command, tombol, notifikasi | `discordgo` |
-| `cmd/ubot` | Composition root dan CLI | — |
+| `cmd/heed` | Composition root dan CLI | — |
 
 Hanya dua paket yang menyentuh pustaka pihak ketiga, dan keduanya adapter.
 Mengganti Discord dengan Telegram berarti menulis satu adapter baru yang memenuhi `ports.Notifier`
@@ -84,7 +84,7 @@ diperbarui dan tombolnya dihapus agar tidak bisa ditekan dua kali.
 - Tiap offset (mis. 3d/1d/3h) berbunyi paling banyak sekali per item.
 - Bila beberapa offset terlewat sekaligus (bot mati, item baru ditemukan), **hanya satu** pesan
   yang dikirim, untuk offset paling mendesak; semuanya ditandai selesai.
-- Jam tenang menunda pengingat, kecuali tenggat lebih dekat dari `UBOT_QUIET_URGENT_WITHIN`.
+- Jam tenang menunda pengingat, kecuali tenggat lebih dekat dari `HEED_QUIET_URGENT_WITHIN`.
   Pengingat yang ditunda tidak hilang.
 - Penundaan yang berakhir menghasilkan pesan "penundaan selesai" bila tidak ada hal lain yang jatuh tempo.
 - Penundaan tidak pernah melewati tenggat (dipotong menjadi tenggat - 5 menit).
@@ -102,7 +102,7 @@ diperbarui dan tombolnya dihapus agar tidak bisa ditekan dua kali.
 ## Titik perluasan
 
 - **Sumber data baru** (SIAM, Google Calendar): implementasikan `ports.Source` (atau antarmuka
-  baru bila bentuk datanya berbeda) dan daftarkan di `cmd/ubot/runtime.go`.
+  baru bila bentuk datanya berbeda) dan daftarkan di `cmd/heed/runtime.go`.
 - **Platform chat baru**: adapter baru yang memanggil `app.Tasks` dan memenuhi `ports.Notifier`.
 - **Agen `/ask`**: lihat [agent.md](agent.md). Use case di `app` sudah menjadi pintu masuk tunggal.
 - **Integrasi eksternal (mis. n8n)**: lihat [ADR 0003](adr/0003-go-core-n8n-optional.md).

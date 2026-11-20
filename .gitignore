@@ -10,7 +10,7 @@ data/
 # Build output
 bin/
 dist/
-/ubot
+/heed
 
 # Tooling
 .idea/

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"ubot/internal/ical"
+	"heed/internal/ical"
 )
 
 var wib = time.FixedZone("WIB", 7*3600)
@@ -18,7 +18,7 @@ func fixture() string {
 	lines := []string{
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
-		"PRODID:-//synthetic//ubot tests//EN",
+		"PRODID:-//synthetic//heed tests//EN",
 		"BEGIN:VTIMEZONE",
 		"TZID:Asia/Jakarta",
 		"BEGIN:STANDARD",

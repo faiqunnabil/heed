@@ -9,11 +9,11 @@ help: ## Tampilkan target yang tersedia
 tidy: ## Unduh dependensi dan rapikan go.mod/go.sum (wajib saat pertama kali)
 	go mod tidy
 
-build: ## Build binary ke ./bin/ubot
-	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/ubot ./cmd/ubot
+build: ## Build binary ke ./bin/heed
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/heed ./cmd/heed
 
 run: build ## Jalankan bot (baca konfigurasi dari .env)
-	set -a; . ./.env; set +a; ./bin/ubot serve
+	set -a; . ./.env; set +a; ./bin/heed serve
 
 test: ## Jalankan unit test
 	go test ./...
@@ -36,4 +36,4 @@ check: ## Semua pemeriksaan yang dijalankan CI
 	go test -race ./...
 
 docker: ## Build image Docker
-	docker build --build-arg VERSION=$(VERSION) -t ubot:$(VERSION) .
+	docker build --build-arg VERSION=$(VERSION) -t heed:$(VERSION) .

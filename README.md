@@ -1,4 +1,4 @@
-# ubot
+# Heed
 
 Asisten akademik pribadi untuk mahasiswa Universitas Brawijaya, hidup di Discord.
 Self-host, satu instance untuk satu orang, tanpa menyimpan password siapa pun.
@@ -61,21 +61,21 @@ memilikinya bisa membaca kalendermu. Kamu bisa mencabutnya kapan saja dengan mem
 ```bash
 cp .env.example .env
 docker compose build                  # pertama kali: mengunduh dependensi (tidak perlu Go di komputermu)
-docker compose run --rm ubot keygen   # salin hasilnya ke UBOT_ENCRYPTION_KEY di .env
-# isi juga UBOT_DISCORD_TOKEN, UBOT_DISCORD_CHANNEL_ID, UBOT_DISCORD_OWNER_ID, UBOT_DISCORD_GUILD_ID
+docker compose run --rm heed keygen   # salin hasilnya ke HEED_ENCRYPTION_KEY di .env
+# isi juga HEED_DISCORD_TOKEN, HEED_DISCORD_CHANNEL_ID, HEED_DISCORD_OWNER_ID, HEED_DISCORD_GUILD_ID
 ```
 
 Simpan URL kalender sebagai secret terenkripsi. Memakai pipe supaya tidak terlihat di layar
 dan tidak masuk riwayat shell:
 
 ```bash
-read -rs URL && printf %s "$URL" | docker compose run --rm -T ubot secret set brone_ical_url
+read -rs URL && printf %s "$URL" | docker compose run --rm -T heed secret set brone_ical_url
 ```
 
 Uji dulu tanpa menyimpan apa pun:
 
 ```bash
-docker compose run --rm ubot sync --check
+docker compose run --rm heed sync --check
 ```
 
 ### 4. Jalankan
@@ -101,10 +101,10 @@ pesan (offset paling mendesak), jadi wajar kalau beberapa pesan muncul sekaligus
 | `/tugas [rentang]` | Daftar tugas: 7 hari (default), 30 hari, atau semua |
 | `/status` | Versi, status sinkronisasi terakhir, jumlah tugas terbuka |
 | `/ping` | Cek bot hidup |
-| `ubot serve` | Jalankan bot |
-| `ubot sync [--check]` | Sinkronisasi sekali / hanya uji |
-| `ubot secret set\|list\|delete` | Kelola secret terenkripsi |
-| `ubot keygen` | Buat kunci enkripsi baru |
+| `heed serve` | Jalankan bot |
+| `heed sync [--check]` | Sinkronisasi sekali / hanya uji |
+| `heed secret set\|list\|delete` | Kelola secret terenkripsi |
+| `heed keygen` | Buat kunci enkripsi baru |
 
 ## Konfigurasi
 
@@ -115,7 +115,7 @@ Semua lewat environment variable; daftar lengkap dan penjelasannya ada di [.env.
 - Password UB **tidak** dipakai di versi ini. URL kalender Brone adalah satu-satunya kredensial,
   disimpan terenkripsi, tidak pernah ditulis ke log atau pesan error.
 - Jangan pernah mengirim password atau token lewat chat Discord.
-- Bot hanya melayani satu channel (dan satu pemilik bila `UBOT_DISCORD_OWNER_ID` diisi).
+- Bot hanya melayani satu channel (dan satu pemilik bila `HEED_DISCORD_OWNER_ID` diisi).
 - Container berjalan sebagai non-root, filesystem read-only, tanpa capability tambahan.
 - Jangan commit `.env` atau folder `data/`.
 
@@ -125,7 +125,7 @@ Semua lewat environment variable; daftar lengkap dan penjelasannya ada di [.env.
 |---|---|
 | `/status` menampilkan ❌ Brone | URL kalender salah, atau token sudah dibuat ulang. Ambil URL baru lalu `secret set` lagi. |
 | `did not return a calendar` | URL mengarah ke halaman login, bukan ke file kalender. |
-| Slash command tidak muncul | Isi `UBOT_DISCORD_GUILD_ID` (instan). Tanpa itu, pendaftaran global bisa lama. |
+| Slash command tidak muncul | Isi `HEED_DISCORD_GUILD_ID` (instan). Tanpa itu, pendaftaran global bisa lama. |
 | `Bot ini hanya melayani channel...` | Perintah dijalankan di channel/akun yang tidak cocok dengan konfigurasi. |
 | Pengingat tidak datang | Cek jam tenang dan zona waktu; jalankan `/status`. |
 

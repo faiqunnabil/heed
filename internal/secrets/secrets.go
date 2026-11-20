@@ -3,7 +3,7 @@
 // Values are sealed with AES-256-GCM. The secret's name is bound to the
 // ciphertext as additional authenticated data, so a blob copied under a
 // different name fails to decrypt. The key is never stored next to the data:
-// it is supplied through the environment (UBOT_ENCRYPTION_KEY).
+// it is supplied through the environment (HEED_ENCRYPTION_KEY).
 package secrets
 
 import (
@@ -17,7 +17,7 @@ import (
 	"regexp"
 	"time"
 
-	"ubot/internal/clock"
+	"heed/internal/clock"
 )
 
 // Well known secret names.
@@ -76,7 +76,7 @@ func (b *Box) Open(name string, blob []byte) ([]byte, error) {
 	}
 	pt, err := b.aead.Open(nil, blob[:n], blob[n:], []byte(name))
 	if err != nil {
-		return nil, errors.New("secrets: cannot decrypt (wrong UBOT_ENCRYPTION_KEY or corrupted data)")
+		return nil, errors.New("secrets: cannot decrypt (wrong HEED_ENCRYPTION_KEY or corrupted data)")
 	}
 	return pt, nil
 }

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"ubot/internal/domain"
-	"ubot/internal/source/brone"
+	"heed/internal/domain"
+	"heed/internal/source/brone"
 )
 
 var wib = time.FixedZone("WIB", 7*3600)
@@ -39,12 +39,12 @@ func TestFetch(t *testing.T) {
 	defer srv.Close()
 
 	s := brone.New(provider(srv.URL+"/export?token=SECRET"), wib,
-		brone.WithHTTPClient(srv.Client()), brone.WithUserAgent("ubot/test"))
+		brone.WithHTTPClient(srv.Client()), brone.WithUserAgent("heed/test"))
 	items, err := s.Fetch(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotUA != "ubot/test" || gotQuery != "token=SECRET" {
+	if gotUA != "heed/test" || gotQuery != "token=SECRET" {
 		t.Errorf("request: UA=%q query=%q", gotUA, gotQuery)
 	}
 	if len(items) != 3 {

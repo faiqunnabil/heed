@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"ubot/internal/app"
-	"ubot/internal/clock"
-	"ubot/internal/domain"
-	"ubot/internal/ports"
-	"ubot/internal/reminder"
-	"ubot/internal/store/memory"
+	"heed/internal/app"
+	"heed/internal/clock"
+	"heed/internal/domain"
+	"heed/internal/ports"
+	"heed/internal/reminder"
+	"heed/internal/store/memory"
 )
 
 var (

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"ubot/internal/domain"
-	"ubot/internal/reminder"
+	"heed/internal/domain"
+	"heed/internal/reminder"
 )
 
 // Level expresses how urgent a message looks.

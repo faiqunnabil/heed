@@ -13,8 +13,8 @@ dan bisa dicabut. Pesan Discord disimpan oleh Discord dan tidak cocok untuk memb
   bukan password.
 - **Enkripsi saat disimpan:** AES-256-GCM, nama secret menjadi data tambahan terautentikasi
   (blob yang disalin ke nama lain gagal dibuka). Kunci hanya dari environment
-  (`UBOT_ENCRYPTION_KEY`), tidak pernah di database.
-- **Rahasia masuk lewat CLI di server** (`ubot secret set`, dari stdin), bukan lewat chat.
+  (`HEED_ENCRYPTION_KEY`), tidak pernah di database.
+- **Rahasia masuk lewat CLI di server** (`heed secret set`, dari stdin), bukan lewat chat.
 - **Tidak bocor lewat error.** Error dari `net/http` dan `net/url` memuat URL lengkap, jadi
   dibuang sebelum dibungkus; ada test yang memastikannya.
 - **Kredensial yang lebih kuat (password SIAM, token Google) menunggu keputusan terpisah**
@@ -22,4 +22,4 @@ dan bisa dicabut. Pesan Discord disimpan oleh Discord dan tidak cocok untuk memb
 
 ## Konsekuensi
 
-Kehilangan `UBOT_ENCRYPTION_KEY` berarti secret harus dimasukkan ulang. Itu disengaja.
+Kehilangan `HEED_ENCRYPTION_KEY` berarti secret harus dimasukkan ulang. Itu disengaja.

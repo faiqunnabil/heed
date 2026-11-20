@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"ubot/internal/scheduler"
+	"heed/internal/scheduler"
 )
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))

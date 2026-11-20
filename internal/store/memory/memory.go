@@ -1,6 +1,6 @@
 // Package memory is an in-process implementation of the storage ports.
 //
-// It is used by tests and by `ubot sync --dry-run`. It mirrors the semantics
+// It is used by tests and by `heed sync --dry-run`. It mirrors the semantics
 // of the SQLite implementation, including the uniqueness of (source,
 // external_id) and the effect of ChangeSet fields.
 package memory
@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"ubot/internal/domain"
-	"ubot/internal/ports"
-	"ubot/internal/reminder"
-	"ubot/internal/secrets"
+	"heed/internal/domain"
+	"heed/internal/ports"
+	"heed/internal/reminder"
+	"heed/internal/secrets"
 )
 
 // Compile time checks.

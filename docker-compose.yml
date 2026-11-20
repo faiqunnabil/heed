@@ -1,20 +1,20 @@
 # Satu instance = satu orang. Untuk dua orang, jalankan dua salinan proyek ini
 # (folder, .env, bot Discord, dan volume terpisah) atau dua service dengan env_file berbeda.
 services:
-  ubot:
+  heed:
     build:
       context: .
       args:
         VERSION: dev
-    # Setelah image dipublikasikan, ganti `build` dengan: image: ghcr.io/<akun-kamu>/ubot:latest
+    # Setelah image dipublikasikan, ganti `build` dengan: image: ghcr.io/<akun-kamu>/heed:latest
     restart: unless-stopped
     env_file: .env
     volumes:
-      - ubot-data:/data
+      - heed-data:/data
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
 
 volumes:
-  ubot-data:
+  heed-data:

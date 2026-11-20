@@ -25,9 +25,9 @@ Ini menguji migrasi, atomisitas `Apply`, log pengingat, dan `Vault` terhadap dri
 ## 3. Uji data tanpa Discord
 
 ```bash
-export UBOT_ENCRYPTION_KEY=$(./bin/ubot keygen | cut -d= -f2)
-read -rs URL && printf %s "$URL" | ./bin/ubot secret set brone_ical_url
-./bin/ubot sync --check
+export HEED_ENCRYPTION_KEY=$(./bin/heed keygen | cut -d= -f2)
+read -rs URL && printf %s "$URL" | ./bin/heed secret set brone_ical_url
+./bin/heed sync --check
 ```
 
 Periksa hasilnya dengan **data Brone aslimu**, terutama:
@@ -45,7 +45,7 @@ Periksa hasilnya dengan **data Brone aslimu**, terutama:
 | Jalankan bot | Log "discord ready"; `/ping`, `/status`, `/tugas` muncul di channel |
 | `/ping` dari channel lain | Ditolak dengan pesan "hanya melayani channel..." |
 | `/tugas` | Daftar tugas dengan sisa waktu |
-| Tunggu atau paksa satu pengingat (set `UBOT_REMINDER_OFFSETS=30d`) | Embed + 4 tombol; kamu di-mention bila `UBOT_DISCORD_OWNER_ID` diisi |
+| Tunggu atau paksa satu pengingat (set `HEED_REMINDER_OFFSETS=30d`) | Embed + 4 tombol; kamu di-mention bila `HEED_DISCORD_OWNER_ID` diisi |
 | Tekan **Selesai** | Embed memudar, footer "Ditandai selesai", tombol hilang |
 | Tekan **Tunda 1 jam** | Footer menampilkan jam akhir penundaan; 1 jam kemudian muncul "Penundaan selesai" |
 | Restart bot | Tidak ada pengingat ganda untuk offset yang sudah terkirim |

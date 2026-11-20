@@ -20,7 +20,7 @@ Discord /ask ─► agent (loop LLM) ─► registry tool ─► app.Tasks / app
 | `adapters/discord` | Handler `/ask` dan tombol konfirmasi; sudah ada pola tombolnya. |
 
 Tidak ada yang di `domain`, `reminder`, atau `app` yang perlu berubah. Fitur dinyalakan oleh
-konfigurasi (`UBOT_AGENT_ENABLED`, kunci API di `ubot secret`), dan mati secara default.
+konfigurasi (`HEED_AGENT_ENABLED`, kunci API di `heed secret`), dan mati secara default.
 
 ## Aturan keselamatan (bagian yang paling penting)
 
@@ -39,11 +39,11 @@ Itu agen serba guna (shell, browser, memori jangka panjang). Yang kita bangun ad
 **sempit dan terbatas** untuk domain akademik dan kalender, dengan daftar tool yang kita tulis
 sendiri. Lebih aman dan lebih mudah diuji; kurang fleksibel, dan itu disengaja.
 
-## Opsi tambahan: ubot sebagai server MCP
+## Opsi tambahan: Heed sebagai server MCP
 
-Karena use case sudah berupa fungsi bertipe, ubot bisa membuka mereka sebagai server
+Karena use case sudah berupa fungsi bertipe, Heed bisa membuka mereka sebagai server
 **MCP** (Model Context Protocol). Pengguna yang sudah punya agen (Claude Desktop, OpenClaw, dst.)
-lalu bisa memakai tool ubot tanpa kita membangun agen sendiri. Ini bisa dikerjakan lebih dulu,
+lalu bisa memakai tool Heed tanpa kita membangun agen sendiri. Ini bisa dikerjakan lebih dulu,
 atau sebagai pengganti `/ask`.
 
 ## Urutan yang disarankan

@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"ubot/internal/config"
-	"ubot/internal/present"
-	"ubot/internal/secrets"
+	"heed/internal/config"
+	"heed/internal/present"
+	"heed/internal/secrets"
 )
 
 func cmdKeygen(stdout io.Writer) error {
@@ -82,7 +82,7 @@ func cmdSync(args []string, stdout, stderr io.Writer) error {
 
 func cmdSecret(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("pemakaian: ubot secret set|list|delete")
+		return errors.New("pemakaian: heed secret set|list|delete")
 	}
 	cfg, err := loadConfig(config.ModeCLI)
 	if err != nil {
@@ -101,7 +101,7 @@ func cmdSecret(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	switch args[0] {
 	case "set":
 		if len(args) != 2 {
-			return errors.New("pemakaian: ubot secret set <nama>   (nilai dibaca dari stdin)")
+			return errors.New("pemakaian: heed secret set <nama>   (nilai dibaca dari stdin)")
 		}
 		value, err := readSecret(stdin, stderr, args[1])
 		if err != nil {
@@ -124,7 +124,7 @@ func cmdSecret(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		}
 	case "delete":
 		if len(args) != 2 {
-			return errors.New("pemakaian: ubot secret delete <nama>")
+			return errors.New("pemakaian: heed secret delete <nama>")
 		}
 		if err := rt.vault.Delete(ctx, args[1]); err != nil {
 			return err

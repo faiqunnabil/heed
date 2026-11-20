@@ -17,7 +17,7 @@ n8n menggoda untuk menyambung banyak layanan, tetapi:
 ## Keputusan
 
 Inti dibuat dengan Go. n8n (atau alat serupa) boleh dipasang **di samping**, tidak pernah di dalam:
-ubot akan menyediakan webhook keluar dan API HTTP kecil (kirim notifikasi, tambah item) pada
+Heed akan menyediakan webhook keluar dan API HTTP kecil (kirim notifikasi, tambah item) pada
 tahap berikutnya, sehingga pengguna yang mau bisa menyambungkan Gmail, Notion, dan lainnya
 lewat n8n tanpa mengubah inti.
 
