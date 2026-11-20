@@ -2,576 +2,583 @@
 
 | | |
 |---|---|
-| **Produk** | Heed — asisten akademik personal untuk mahasiswa, berjalan di Discord, self-hosted |
-| **Versi dokumen** | 0.1 (draft untuk dasar implementasi) |
-| **Tanggal** | 20 November 2026 |
-| **Pemilik produk** | Pemrakarsa proyek (mahasiswa Universitas Brawijaya) |
-| **Status nama** | Diputuskan: **Heed** (sebelumnya `ubot`, ditinggalkan karena bentrok dengan UBot Studio) |
-| **Status lisensi** | Belum diputuskan (lihat [D-1](#17-keputusan-terbuka)); rekomendasi awal MIT |
-| **Baseline kode** | Milestone M1 dan M2 sudah ada (modul Go bernama `ubot`, harus diganti nama; lihat [MIG-1](#7-requirement-fungsional)) |
-| **Bahasa antarmuka** | Indonesia (siap diinternasionalisasi) |
+| **Product** | Heed — a personal, self-hosted academic assistant for university students, running on Discord |
+| **Document version** | 0.2 (draft as the basis for implementation) |
+| **Date** | 20 November 2026 |
+| **Product owner** | Project initiator (Universitas Brawijaya student) |
+| **Name status** | Decided: **Heed** (formerly `ubot`, dropped due to a conflict with UBot Studio) |
+| **License status** | Decided: **MIT** (see [D-1](#17-open-decisions)) |
+| **Code baseline** | Milestones M1 and M2 exist; renamed from `ubot` to `heed` ([MIG-1](#713-migration-and-naming-mig)) |
+| **Interface language** | Indonesian (ready for internationalization) |
 
-> **Cara membaca dokumen ini.** Bagian 1–5 menjelaskan *mengapa* dan *untuk siapa*. Bagian 6–9
-> menjelaskan *apa* yang harus dibangun, dengan ID requirement (`FR-…`, `NFR-…`) yang bisa dirujuk
-> dari issue, PR, dan test. Bagian 10–14 menjelaskan *bagaimana* secara garis besar. Bagian 15–18
-> berisi roadmap, risiko, dan keputusan yang masih terbuka. Kata **WAJIB**, **SEHARUSNYA**, dan
-> **BOLEH** dipakai dalam arti RFC 2119.
-
----
-
-## Daftar Isi
-
-1. [Ringkasan eksekutif](#1-ringkasan-eksekutif)
-2. [Latar belakang dan masalah](#2-latar-belakang-dan-masalah)
-3. [Tujuan, non-tujuan, dan metrik keberhasilan](#3-tujuan-non-tujuan-dan-metrik-keberhasilan)
-4. [Pengguna dan skenario](#4-pengguna-dan-skenario)
-5. [Prinsip produk](#5-prinsip-produk)
-6. [Ruang lingkup dan status baseline](#6-ruang-lingkup-dan-status-baseline)
-7. [Requirement fungsional](#7-requirement-fungsional)
-8. [Spesifikasi perilaku kunci](#8-spesifikasi-perilaku-kunci)
-9. [Requirement non-fungsional](#9-requirement-non-fungsional)
-10. [Arsitektur](#10-arsitektur)
-11. [Model data](#11-model-data)
-12. [Konfigurasi, rahasia, dan deployment](#12-konfigurasi-rahasia-dan-deployment)
-13. [Keamanan dan privasi](#13-keamanan-dan-privasi)
-14. [Strategi pengujian dan kualitas](#14-strategi-pengujian-dan-kualitas)
-15. [Roadmap dan kriteria selesai](#15-roadmap-dan-kriteria-selesai)
-16. [Risiko dan mitigasi](#16-risiko-dan-mitigasi)
-17. [Keputusan terbuka](#17-keputusan-terbuka)
-18. [Aspek hukum dan etika](#18-aspek-hukum-dan-etika)
-19. [Lampiran](#19-lampiran)
+> **How to read this document.** Sections 1–5 explain *why* and *for whom*. Sections 6–9 explain
+> *what* must be built, with requirement IDs (`FR-…`, `NFR-…`) that can be referenced from issues,
+> PRs, and tests. Sections 10–14 outline *how*. Sections 15–18 cover the roadmap, risks, and open
+> decisions. The keywords **MUST**, **SHOULD**, and **MAY** are used as defined in RFC 2119.
 
 ---
 
-## 1. Ringkasan eksekutif
+## Table of Contents
 
-Heed adalah bot Discord *self-hosted* yang menjadi asisten akademik pribadi bagi satu mahasiswa.
-Ia mengambil tugas dan tenggat dari Brone (e-learning UB berbasis Moodle), mengingatkan pada waktu
-yang tepat, membantu presensi di SIAM tanpa membuka situs kampus, dan mengelola Google Calendar
-(termasuk undangan dan RSVP). Ke depan ia dapat terhubung ke Gmail dan menjawab pertanyaan lewat
-perintah `/ask`.
-
-Tiga keputusan desain membentuk seluruh produk:
-
-1. **Satu instance per orang.** Setiap pengguna menjalankan Heed sendiri dengan bot Discord, channel,
-   database, dan kunci enkripsi sendiri. Tidak ada multi-tenant, tidak ada layanan terpusat, tidak
-   ada pengecekan "siapa pengguna ini" yang rumit. Pemilik repo menjalankan dua instance (untuk
-   dirinya dan pasangannya); mahasiswa UB lain bebas menjalankan miliknya.
-2. **Inti kode Go, arsitektur heksagonal.** Logika bisnis murni dan teruji; Discord, SQLite, Brone,
-   dan Google hanya adapter. Low-code (n8n) boleh mendampingi lewat API/webhook, bukan fondasi.
-3. **Aman secara default dan jujur soal batas.** Heed tidak meminta password UB jika ada jalur
-   lain, mengenkripsi semua rahasia, dan tidak pernah melakukan presensi secara otonom atau palsu.
-
----
-
-## 2. Latar belakang dan masalah
-
-### 2.1 Masalah
-
-Mahasiswa UB harus memantau banyak sistem terpisah:
-
-- **Brone** (Moodle) menyimpan tugas, kuis, dan forum. Tenggat tersebar per mata kuliah dan tidak
-  selalu memunculkan notifikasi yang andal.
-- **SIAM** menyimpan jadwal, KRS, nilai, dan (tergantung mekanisme kampus) hal terkait presensi.
-- **Google Calendar dan Gmail** menyimpan agenda pribadi, undangan rapat/organisasi, dan surel kampus.
-
-Akibatnya: tugas terlupa, presensi terlambat, dan jadwal pribadi tidak terhubung dengan beban akademik.
-Mahasiswa sudah hidup di aplikasi chat; satu tempat yang *mendorong* informasi ke mereka (bukan
-mereka yang harus *mengecek*) lebih efektif.
-
-### 2.2 Mengapa solusi yang ada belum cukup
-
-- Bot pengingat Discord generik (banyak tersedia) tidak membaca Brone dan tidak tahu konteks akademik.
-- Proyek notifikasi Moodle yang ada umumnya untuk platform lain, memakai password/token tanpa
-  desain rahasia yang baik, dan tidak mengenal konvensi UB (zona WIB, SIAM, Brone).
-- Layanan hosted terpusat meminta mahasiswa menyerahkan kredensial kampus ke pihak ketiga. Itu
-  risiko yang tidak perlu; self-host menghilangkannya.
-
-### 2.3 Peluang
-
-UB memakai Moodle, dan Moodle menyediakan ekspor kalender iCal berbasis token yang cukup untuk
-tugas dan tenggat tanpa pernah menyentuh password. Itu memungkinkan nilai inti produk (pengingat
-tenggat) diberikan dengan risiko keamanan sangat rendah.
+1. [Executive summary](#1-executive-summary)
+2. [Background and problem](#2-background-and-problem)
+3. [Goals, non-goals, and success metrics](#3-goals-non-goals-and-success-metrics)
+4. [Users and scenarios](#4-users-and-scenarios)
+5. [Product principles](#5-product-principles)
+6. [Scope and baseline status](#6-scope-and-baseline-status)
+7. [Functional requirements](#7-functional-requirements)
+8. [Key behavior specifications](#8-key-behavior-specifications)
+9. [Non-functional requirements](#9-non-functional-requirements)
+10. [Architecture](#10-architecture)
+11. [Data model](#11-data-model)
+12. [Configuration, secrets, and deployment](#12-configuration-secrets-and-deployment)
+13. [Security and privacy](#13-security-and-privacy)
+14. [Testing and quality strategy](#14-testing-and-quality-strategy)
+15. [Roadmap and exit criteria](#15-roadmap-and-exit-criteria)
+16. [Risks and mitigations](#16-risks-and-mitigations)
+17. [Open decisions](#17-open-decisions)
+18. [Legal and ethical considerations](#18-legal-and-ethical-considerations)
+19. [Appendices](#19-appendices)
 
 ---
 
-## 3. Tujuan, non-tujuan, dan metrik keberhasilan
+## 1. Executive summary
 
-### 3.1 Tujuan
+Heed is a *self-hosted* Discord bot that acts as a personal academic assistant for a single
+student. It pulls assignments and deadlines from Brone (UB's Moodle-based e-learning platform),
+sends reminders at the right time, assists with SIAM attendance without opening the campus site,
+and manages Google Calendar (including invitations and RSVPs). Later it can connect to Gmail and
+answer questions through the `/ask` command.
 
-| ID | Tujuan |
+Three design decisions shape the entire product:
+
+1. **One instance per person.** Each user runs their own Heed with their own Discord bot, channel,
+   database, and encryption key. There is no multi-tenancy, no central service, and no complex
+   "who is this user" checks. The repository owner runs two instances (for themselves and their
+   partner); other UB students are free to run their own.
+2. **Go core, hexagonal architecture.** Business logic is pure and tested; Discord, SQLite, Brone,
+   and Google are only adapters. Low-code tools (n8n) may run alongside via API/webhook, never as
+   the foundation.
+3. **Secure by default and honest about limits.** Heed does not ask for a UB password when another
+   path exists, encrypts every secret, and never performs attendance autonomously or fraudulently.
+
+---
+
+## 2. Background and problem
+
+### 2.1 Problem
+
+UB students must monitor many separate systems:
+
+- **Brone** (Moodle) holds assignments, quizzes, and forums. Deadlines are scattered per course and
+  do not always produce reliable notifications.
+- **SIAM** holds schedules, course registration (KRS), grades, and, depending on campus
+  mechanisms, attendance-related functions.
+- **Google Calendar and Gmail** hold personal agendas, meeting and organization invitations, and
+  campus email.
+
+The result: forgotten assignments, late attendance, and personal schedules disconnected from the
+academic workload. Students already live in chat apps; a single place that *pushes* information to
+them, rather than one they must *check*, is more effective.
+
+### 2.2 Why existing solutions fall short
+
+- Generic Discord reminder bots (widely available) do not read Brone and have no academic context.
+- Existing Moodle notification projects generally target other platforms, rely on passwords or
+  tokens without sound secret handling, and do not know UB conventions (WIB time zone, SIAM, Brone).
+- Centralized hosted services require students to hand campus credentials to a third party. That
+  risk is unnecessary; self-hosting removes it.
+
+### 2.3 Opportunity
+
+UB uses Moodle, and Moodle offers a token-based iCal calendar export that covers assignments and
+deadlines without ever touching a password. This allows the core value of the product (deadline
+reminders) to be delivered with very low security risk.
+
+---
+
+## 3. Goals, non-goals, and success metrics
+
+### 3.1 Goals
+
+| ID | Goal |
 |---|---|
-| G1 | Tidak ada tugas Brone yang terlewat karena lupa: setiap tugas aktif mendapat pengingat tepat waktu. |
-| G2 | Mahasiswa tidak perlu membuka Brone/SIAM/Calendar untuk tugas harian; cukup Discord. |
-| G3 | Pasang dalam hitungan menit oleh mahasiswa non-ahli dengan Docker, tanpa mengedit kode. |
-| G4 | Aman: kredensial dan token tidak bocor lewat log, error, atau Discord; semuanya terenkripsi saat disimpan. |
-| G5 | Dapat dikembangkan: menambah sumber data atau fitur tidak mengubah inti; `/ask`/agen dapat tumbuh di repo yang sama. |
-| G6 | Dapat diadopsi mahasiswa UB lain tanpa pemilik repo ikut mengelola data mereka. |
+| G1 | No Brone assignment is missed through forgetfulness: every active assignment receives a timely reminder. |
+| G2 | Students do not need to open Brone, SIAM, or Calendar for daily tasks; Discord is enough. |
+| G3 | Installable within minutes by non-experts using Docker, without editing code. |
+| G4 | Secure: credentials and tokens never leak through logs, errors, or Discord; all are encrypted at rest. |
+| G5 | Extensible: adding a data source or feature does not change the core; `/ask` and the agent can grow in the same repository. |
+| G6 | Adoptable by other UB students without the repository owner managing their data. |
 
-### 3.2 Non-tujuan (eksplisit)
+### 3.2 Non-goals (explicit)
 
-- **Bukan layanan multi-pengguna/SaaS.** Tidak ada akun, login web, atau database bersama.
-- **Bukan alat untuk mengakali sistem kampus.** Tidak ada presensi otonom, pemalsuan lokasi,
-  penyelesaian captcha otomatis, atau mengerjakan/mengumpulkan tugas atas nama pengguna.
-- **Bukan pengganti Brone/SIAM.** Heed membaca dan mengingatkan; tindakan bermakna akademik tetap
-  keputusan pengguna.
-- **Bukan klien chat umum.** Fokus akademik dan produktivitas; kemampuan percakapan umum hanya lewat `/ask` (M9).
-- **Bukan aplikasi mobile/web sendiri.** Antarmuka hanya Discord (dan API opsional).
-- **Tidak mengelola akun UB** (reset password, dsb.).
+- **Not a multi-user service or SaaS.** No accounts, web login, or shared database.
+- **Not a tool for gaming campus systems.** No autonomous attendance, location spoofing, automated
+  captcha solving, or completing or submitting assignments on the user's behalf.
+- **Not a replacement for Brone or SIAM.** Heed reads and reminds; academically meaningful actions
+  remain the user's decision.
+- **Not a general chat client.** The focus is academic work and productivity; general
+  conversational capability is available only through `/ask` (M9).
+- **Not a standalone mobile or web app.** The only interface is Discord (plus an optional API).
+- **Does not manage UB accounts** (password resets and the like).
 
-### 3.3 Metrik keberhasilan
+### 3.3 Success metrics
 
-| Metrik | Target | Cara ukur |
+| Metric | Target | Measurement |
 |---|---|---|
-| Tugas aktif yang tidak pernah menerima pengingat sebelum tenggat | **0** untuk tugas yang sudah tersinkron sebelum offset terakhir | Test otomatis + log `reminder_sent` |
-| Pengingat ganda untuk (tugas, offset) yang sama | **0** | Constraint DB + test |
-| Latensi tugas baru muncul di Heed | ≤ 1 interval sinkron (default 20 menit) | Test + log `sync_runs` |
-| Waktu dari `git clone` ke pengingat pertama (pengguna baru, mengikuti docs) | ≤ 30 menit | Uji dengan 3 mahasiswa non-pengembang |
-| Respons slash command (ack) | < 3 detik, p95 < 1 detik untuk perintah lokal | Log durasi interaksi |
-| Memori idle | < 100 MiB; ukuran image < 50 MiB | CI check |
-| Kegagalan sinkron yang dilaporkan ke pemilik | 100% setelah N kegagalan berurutan (default 3) | Test |
-| Kebocoran rahasia di log/error pada test | **0** | Test "no secret in output" |
+| Active assignments that never receive a reminder before the deadline | **0** for assignments synced before the last offset | Automated tests + `reminder_sent` log |
+| Duplicate reminders for the same (assignment, offset) | **0** | DB constraint + tests |
+| Latency for a new assignment to appear in Heed | ≤ 1 sync interval (default 20 minutes) | Tests + `sync_runs` log |
+| Time from `git clone` to first reminder (new user following the docs) | ≤ 30 minutes | Trial with 3 non-developer students |
+| Slash command response (ack) | < 3 seconds, p95 < 1 second for local commands | Interaction duration logs |
+| Idle memory | < 100 MiB; image size < 50 MiB | CI check |
+| Sync failures reported to the owner | 100% after N consecutive failures (default 3) | Tests |
+| Secret leaks in logs or errors during tests | **0** | "No secret in output" tests |
 
 ---
 
-## 4. Pengguna dan skenario
+## 4. Users and scenarios
 
-### 4.1 Persona
+### 4.1 Personas
 
-**P1 — Rani, mahasiswa semester 5 (pengguna akhir, non-teknis menengah).**
-Punya banyak mata kuliah, sering lupa tenggat kecil (kuis, forum). Bisa menjalankan `docker compose up`
-jika ada panduan langkah demi langkah. Ingin notifikasi di Discord yang tidak berisik di malam hari.
+**P1 — Rani, fifth-semester student (end user, moderately non-technical).**
+Takes many courses and often forgets small deadlines (quizzes, forums). Can run
+`docker compose up` with a step-by-step guide. Wants Discord notifications that stay quiet at night.
 
-**P2 — Dimas, pemilik repo (pengembang).**
-Menjalankan dua instance (untuk dirinya dan pasangannya) di satu server. Ingin arsitektur
-profesional, mudah diuji, dan dapat diperluas ke Calendar, Gmail, dan agen.
+**P2 — Dimas, repository owner (developer).**
+Runs two instances (for himself and his partner) on one server. Wants a professional architecture
+that is easy to test and can be extended to Calendar, Gmail, and an agent.
 
-**P3 — Sinta, pengelola kelompok belajar.**
-Memakai Google Calendar untuk jadwal kelompok, mengundang teman, dan butuh melihat RSVP.
-Tidak memakai fitur lain.
+**P3 — Sinta, study group organizer.**
+Uses Google Calendar for group schedules, invites friends, and needs to see RSVPs.
+Does not use other features.
 
-### 4.2 User story utama
+### 4.2 Primary user stories
 
-| ID | Sebagai … | Saya ingin … | Agar … | Rilis |
+| ID | As a … | I want … | So that … | Release |
 |---|---|---|---|---|
-| US-01 | Mahasiswa | menerima pengingat tugas Brone 3 hari, 1 hari, dan 3 jam sebelum tenggat | tidak terlambat mengumpulkan | M2 ✅ |
-| US-02 | Mahasiswa | menandai tugas selesai, menunda pengingat, atau mengabaikan lewat tombol | pengingat tidak mengganggu setelah ditangani | M2 ✅ |
-| US-03 | Mahasiswa | melihat daftar tugas mendatang dengan `/tugas` | tahu beban minggu ini | M2 ✅ |
-| US-04 | Mahasiswa | tidak diganggu pukul 23:00–06:00 kecuali tenggat sangat dekat | tidur nyenyak tapi tetap aman | M2 ✅ |
-| US-05 | Mahasiswa | menerima ringkasan pagi berisi tugas dan jadwal hari ini | merencanakan hari | M3 |
-| US-06 | Mahasiswa | mengubah offset dan jam tenang lewat perintah | tidak perlu mengedit file konfigurasi | M3 |
-| US-07 | Mahasiswa | menambah/mengubah/menghapus event Google Calendar dari Discord | tidak berpindah aplikasi | M4–M5 |
-| US-08 | Mahasiswa | memilih kalender tujuan (pribadi, bersama) memakai alias | event masuk ke tempat yang benar | M5 |
-| US-09 | Mahasiswa | mengundang orang ke event dan melihat RSVP | berkoordinasi tanpa membuka Calendar | M6 |
-| US-10 | Mahasiswa | diberi tahu saat presensi dibuka dan mengonfirmasi dengan satu tombol | tidak membuka situs kampus | M7 (bersyarat) |
-| US-11 | Mahasiswa | mencatat tugas pribadi di luar Brone dengan pengingat yang sama | satu tempat untuk semua tenggat | Pasca-M3 |
-| US-12 | Mahasiswa | menerima peringatan jika sinkron gagal berulang | tidak mengira "tidak ada tugas" padahal bot rusak | M3 |
-| US-13 | Mahasiswa | bertanya bebas (`/ask jadwalku besok?`) | akses cepat tanpa hafal perintah | M9 |
-| US-14 | Pengembang | memasang instance baru dengan satu `.env` dan satu perintah | cepat dan dapat diulang | M1 ✅ |
+| US-01 | Student | to receive Brone assignment reminders 3 days, 1 day, and 3 hours before the deadline | I am not late submitting | M2 ✅ |
+| US-02 | Student | to mark an assignment done, snooze a reminder, or dismiss it with buttons | reminders stop bothering me once handled | M2 ✅ |
+| US-03 | Student | to see upcoming assignments with `/tugas` | I know this week's workload | M2 ✅ |
+| US-04 | Student | not to be disturbed between 23:00 and 06:00 unless a deadline is very close | I sleep well yet stay safe | M2 ✅ |
+| US-05 | Student | to receive a morning brief with today's assignments and schedule | I can plan my day | M3 |
+| US-06 | Student | to change offsets and quiet hours through a command | I do not need to edit configuration files | M3 |
+| US-07 | Student | to add, edit, and delete Google Calendar events from Discord | I do not switch apps | M4–M5 |
+| US-08 | Student | to choose the target calendar (personal, shared) using aliases | events land in the right place | M5 |
+| US-09 | Student | to invite people to events and see RSVPs | I can coordinate without opening Calendar | M6 |
+| US-10 | Student | to be notified when attendance opens and confirm with one button | I do not open the campus site | M7 (conditional) |
+| US-11 | Student | to record personal tasks outside Brone with the same reminders | I have one place for every deadline | Post-M3 |
+| US-12 | Student | to be warned when sync fails repeatedly | I do not mistake a broken bot for "no assignments" | M3 |
+| US-13 | Student | to ask free-form questions (`/ask jadwalku besok?`) | I get quick answers without memorizing commands | M9 |
+| US-14 | Developer | to set up a new instance with one `.env` and one command | setup is fast and repeatable | M1 ✅ |
 
-### 4.3 Skenario kegagalan yang harus ditangani dengan baik
+### 4.3 Failure scenarios that must be handled well
 
-- Brone tidak bisa dijangkau, token kedaluwarsa, atau mengembalikan feed kosong secara keliru.
-- Dosen mengubah atau menghapus tenggat setelah pengingat dikirim.
-- Bot mati/restart di tengah mengirim pengingat.
-- Pengguna menunda pengingat melewati tenggat.
-- Discord membatasi laju (rate limit) atau interaksi kedaluwarsa.
-
----
-
-## 5. Prinsip produk
-
-1. **Dorong, jangan tarik.** Informasi penting datang ke pengguna; pengguna tidak perlu mengecek.
-2. **Diam itu fitur.** Satu pengingat paling relevan per evaluasi; jam tenang; tidak spam.
-3. **Rahasia minimal, terenkripsi, tak terlihat.** Utamakan token terbatas daripada password. Tidak pernah di log, error, atau pesan.
-4. **Manusia di dalam lingkaran untuk tindakan bermakna.** Aksi yang mengubah data eksternal atau bernilai akademik butuh konfirmasi eksplisit.
-5. **Jujur saat tidak tahu.** Feed kosong bukan "semua tugas dihapus"; sumber gagal bukan "tidak ada tugas".
-6. **Inti murni, tepi kotor.** Logika waktu/pengingat murni dan deterministik; I/O hanya di adapter.
-7. **Satu instance, satu pemilik.** Menolak kompleksitas multi-tenant sejak awal.
-8. **Mudah dipasang oleh non-ahli.** Konfigurasi lewat environment, satu image, dokumentasi langkah demi langkah.
+- Brone is unreachable, the token has expired, or it mistakenly returns an empty feed.
+- A lecturer changes or deletes a deadline after a reminder was sent.
+- The bot stops or restarts in the middle of sending a reminder.
+- The user snoozes a reminder past the deadline.
+- Discord rate-limits the bot or an interaction expires.
 
 ---
 
-## 6. Ruang lingkup dan status baseline
+## 5. Product principles
 
-### 6.1 Dalam lingkup (versi 1.0)
+1. **Push, don't pull.** Important information comes to the user; the user does not need to check.
+2. **Silence is a feature.** One most-relevant reminder per evaluation; quiet hours; no spam.
+3. **Minimal, encrypted, invisible secrets.** Prefer scoped tokens over passwords. Never in logs, errors, or messages.
+4. **Human in the loop for meaningful actions.** Actions that change external data or carry academic weight require explicit confirmation.
+5. **Honest when uncertain.** An empty feed is not "every assignment was deleted"; a failed source is not "no assignments".
+6. **Pure core, messy edges.** Time and reminder logic is pure and deterministic; I/O lives only in adapters.
+7. **One instance, one owner.** Reject multi-tenant complexity from the start.
+8. **Easy for non-experts to install.** Configuration through the environment, a single image, step-by-step documentation.
 
-Pengingat tugas Brone, perintah tugas, brief pagi, pengaturan, Google Calendar (CRUD, multi-kalender,
-undangan/RSVP), presensi SIAM (bersyarat hasil riset), hardening dan rilis. Pasca-1.0: `/ask`, API
-webhook/MCP, Gmail, fitur tambahan di [§7.12](#712-backlog-fitur-tambahan).
+---
 
-### 6.2 Di luar lingkup
+## 6. Scope and baseline status
 
-Lihat [§3.2](#32-non-tujuan-eksplisit). Tambahan: dukungan platform chat selain Discord (Telegram, WhatsApp) tidak
-direncanakan; arsitektur memungkinkannya via port `Notifier` tetapi tidak dikerjakan.
+### 6.1 In scope (version 1.0)
 
-### 6.3 Status baseline (hasil kerja M1 + M2)
+Brone assignment reminders, task commands, morning brief, settings, Google Calendar (CRUD, multiple
+calendars, invitations and RSVPs), SIAM attendance (conditional on research results), hardening, and
+release. Post-1.0: `/ask`, webhook/MCP API, Gmail, and the additional features in
+[§7.12](#712-additional-feature-backlog).
 
-| Area | Status | Catatan |
+### 6.2 Out of scope
+
+See [§3.2](#32-non-goals-explicit). Additionally, support for chat platforms other than Discord
+(Telegram, WhatsApp) is not planned; the architecture allows it through the `Notifier` port, but it
+will not be built.
+
+### 6.3 Baseline status (M1 + M2 work)
+
+| Area | Status | Notes |
 |---|---|---|
-| Domain (`Item`, `Status`), clock | ✅ Selesai, teruji | |
-| Mesin pengingat murni (offset, jam tenang, snooze, urgensi) | ✅ Selesai, teruji (`-race`) | Lihat [§8.1](#81-semantik-pengingat) |
-| Konfigurasi env + validasi menyeluruh | ✅ Teruji | |
-| Vault AES-256-GCM (nama sebagai AAD) | ✅ Teruji | |
-| Parser iCal (subset RFC 5545) | ✅ Teruji | Belum divalidasi dengan ekspor Brone nyata |
-| Sumber Brone (https-only, batas 5 MiB, URL dibuang dari error) | ✅ Teruji | idem |
-| Sync, Tasks, Reminders, Health (lapisan `app`) | ✅ Teruji dengan store memori | |
-| Penjadwal dengan pemulihan panic/error | ✅ Teruji | |
-| Presentasi Indonesia (WIB/WITA/WIT, kartu pengingat) | ✅ Teruji | |
-| Store SQLite + migrasi 0001 | 🟡 Kode dikompilasi dan SQL diverifikasi terpisah; **tes integrasi nyata belum dijalankan** | `make integration` |
-| Adapter Discord (bot, guard, tombol, `/ping` `/status` `/tugas`) | 🟡 Dikompilasi hanya terhadap stub `discordgo`; **belum diuji dengan Discord sungguhan** | |
-| CLI (`serve`, `sync`, `secret`, `keygen`, `version`) | ✅ Struktur ada | |
-| Docker, Compose, CI | 🟡 Ditulis; belum dijalankan end-to-end di lingkungan nyata | |
-| Dokumentasi + 5 ADR + roadmap + first-run | ✅ | PRD ini menggantikan roadmap sebagai sumber kebenaran produk |
+| Domain (`Item`, `Status`), clock | ✅ Done, tested | |
+| Pure reminder engine (offsets, quiet hours, snooze, urgency) | ✅ Done, tested (`-race`) | See [§8.1](#81-reminder-semantics) |
+| Environment configuration + full validation | ✅ Tested | |
+| AES-256-GCM vault (name as AAD) | ✅ Tested | |
+| iCal parser (RFC 5545 subset) | ✅ Tested | Not yet validated against a real Brone export |
+| Brone source (https only, 5 MiB limit, URL stripped from errors) | ✅ Tested | Same |
+| Sync, Tasks, Reminders, Health (`app` layer) | ✅ Tested with the memory store | |
+| Scheduler with panic and error recovery | ✅ Tested | |
+| Indonesian presentation (WIB/WITA/WIT, reminder cards) | ✅ Tested | |
+| SQLite store + migration 0001 | 🟡 Code compiles and SQL verified separately; **real integration tests not yet run** | `make integration` |
+| Discord adapter (bot, guard, buttons, `/ping` `/status` `/tugas`) | 🟡 Compiled only against a `discordgo` stub; **not yet tested with real Discord** | |
+| CLI (`serve`, `sync`, `secret`, `keygen`, `version`) | ✅ Structure in place | |
+| Docker, Compose, CI | 🟡 Written; not yet run end to end in a real environment | |
+| Documentation + 5 ADRs + roadmap + first-run | ✅ | This PRD replaces the roadmap as the product source of truth |
 
-**Konsekuensi:** langkah pertama implementasi adalah *validasi baseline* (§15, M0), bukan fitur baru.
+**Consequence:** the first implementation step is *baseline validation* (§15, M0), not new features.
 
 ---
 
-## 7. Requirement fungsional
+## 7. Functional requirements
 
-Legenda prioritas: **M** = Must (wajib untuk rilis targetnya), **S** = Should, **C** = Could.
-Legenda status: ✅ ada di baseline, 🟡 sebagian, ⬜ belum.
+Priority legend: **M** = Must (required for its target release), **S** = Should, **C** = Could.
+Status legend: ✅ in baseline, 🟡 partial, ⬜ not started.
 
-### 7.1 Platform inti (CORE)
+### 7.1 Core platform (CORE)
 
-| ID | Requirement | Pri | Rilis | Status |
+| ID | Requirement | Pri | Release | Status |
 |---|---|---|---|---|
-| FR-CORE-01 | Sistem WAJIB berjalan sebagai satu proses `heed serve` per instance, dengan satu database SQLite dan satu bot Discord. | M | M1 | ✅ |
-| FR-CORE-02 | Konfigurasi WAJIB berasal dari environment (`HEED_*`), divalidasi sekaligus saat start, dan melaporkan *semua* kesalahan dalam satu pesan. | M | M1 | ✅ |
-| FR-CORE-03 | Rahasia (token, URL iCal) WAJIB disimpan terenkripsi di tabel `secrets` dan dikelola lewat CLI (`heed secret set\|list\|delete`, nilai dari stdin). | M | M1 | ✅ |
-| FR-CORE-04 | Migrasi DB WAJIB tertanam, berjalan otomatis saat start, maju-saja (forward-only), dan membuat salinan cadangan sebelum migrasi yang mengubah skema. | M | M1/M8 | 🟡 (otomatis ✅, cadangan ⬜) |
-| FR-CORE-05 | Subcommand `heed sync [--check]` WAJIB menjalankan sinkron sekali dan keluar dengan kode status yang bermakna (untuk cron/n8n/uji manual). | M | M1 | ✅ |
-| FR-CORE-06 | Subcommand `heed healthcheck` WAJIB tersedia untuk `HEALTHCHECK` Docker (image distroless tanpa curl), memeriksa DB terbuka dan penjadwal hidup. | S | M8 | ⬜ |
-| FR-CORE-07 | Subcommand `heed backup <file>` SEHARUSNYA membuat salinan konsisten database (mis. `VACUUM INTO`) tanpa menghentikan bot. | S | M8 | ⬜ |
-| FR-CORE-08 | Subcommand `heed doctor` SEHARUSNYA memeriksa konfigurasi, konektivitas Discord/Brone/Google, izin bot, dan melaporkan perbaikan yang disarankan. | S | M8 | ⬜ |
-| FR-CORE-09 | Shutdown WAJIB anggun: menghentikan penjadwal, menyelesaikan atau membatalkan-dengan-rollback pengiriman yang sedang berjalan, menutup DB. | M | M1 | ✅ |
-| FR-CORE-10 | Log WAJIB terstruktur (`slog`), format `text` atau `json`, level dapat diatur, dan tidak memuat rahasia (lihat NFR-SEC-03). | M | M1 | ✅ |
+| FR-CORE-01 | The system MUST run as a single `heed serve` process per instance, with one SQLite database and one Discord bot. | M | M1 | ✅ |
+| FR-CORE-02 | Configuration MUST come from the environment (`HEED_*`), be validated in one pass at startup, and report *all* errors in a single message. | M | M1 | ✅ |
+| FR-CORE-03 | Secrets (tokens, iCal URL) MUST be stored encrypted in the `secrets` table and managed through the CLI (`heed secret set\|list\|delete`, value from stdin). | M | M1 | ✅ |
+| FR-CORE-04 | DB migrations MUST be embedded, run automatically at startup, be forward-only, and create a backup before any schema-changing migration. | M | M1/M8 | 🟡 (automatic ✅, backup ⬜) |
+| FR-CORE-05 | The `heed sync [--check]` subcommand MUST run one sync and exit with a meaningful status code (for cron, n8n, and manual testing). | M | M1 | ✅ |
+| FR-CORE-06 | A `heed healthcheck` subcommand MUST be available for Docker `HEALTHCHECK` (the distroless image has no curl), checking that the DB is open and the scheduler is alive. | S | M8 | ⬜ |
+| FR-CORE-07 | A `heed backup <file>` subcommand SHOULD create a consistent database copy (for example `VACUUM INTO`) without stopping the bot. | S | M8 | ⬜ |
+| FR-CORE-08 | A `heed doctor` subcommand SHOULD check configuration, Discord/Brone/Google connectivity, and bot permissions, and report suggested fixes. | S | M8 | ⬜ |
+| FR-CORE-09 | Shutdown MUST be graceful: stop the scheduler, complete or cancel-with-rollback in-flight deliveries, close the DB. | M | M1 | ✅ |
+| FR-CORE-10 | Logs MUST be structured (`slog`), in `text` or `json` format, with a configurable level, and contain no secrets (see NFR-SEC-03). | M | M1 | ✅ |
 
-### 7.2 Sumber tugas Brone (BRONE)
+### 7.2 Brone task source (BRONE)
 
-| ID | Requirement | Pri | Rilis | Status |
+| ID | Requirement | Pri | Release | Status |
 |---|---|---|---|---|
-| FR-BRONE-01 | Heed WAJIB mengambil tugas/tenggat dari URL ekspor kalender iCal Brone milik pengguna secara berkala (`HEED_SYNC_INTERVAL`, default 20 menit, minimum 5 menit). | M | M2 | ✅ |
-| FR-BRONE-02 | Pengambilan WAJIB hanya lewat `https`, dengan batas ukuran 5 MiB, batas redirect, dan timeout. URL (yang membawa token) WAJIB dibuang dari semua pesan error. | M | M2 | ✅ |
-| FR-BRONE-03 | Parser WAJIB menangani line folding, parameter, escape, waktu UTC/TZID/floating/all-day; event all-day dipetakan ke 23:59 zona waktu pengguna; event `CANCELLED` dibuang; deskripsi HTML dibersihkan. | M | M2 | ✅ |
-| FR-BRONE-04 | Sinkron WAJIB idempoten dan dihitung oleh fungsi murni (`planSync`): menyisipkan item baru, memperbarui yang berubah, menandai `removed` yang hilang dari feed, dan **mereset riwayat pengingat** bila tenggat berubah. | M | M2 | ✅ |
-| FR-BRONE-05 | Feed kosong atau tidak valid WAJIB **tidak** dianggap "semua tugas dihapus"; sinkron dilaporkan gagal dan data lama dipertahankan. | M | M2 | ✅ |
-| FR-BRONE-06 | Item **baru** yang tenggatnya sudah lewat lebih dari 24 jam (`gracePast`) WAJIB diabaikan (tidak disimpan); item yang muncul kembali setelah ditandai `removed` WAJIB dibuka kembali; item yang ditandai `done`/`dismissed` pengguna WAJIB mempertahankan statusnya. | M | M2 | ✅ |
-| FR-BRONE-07 | Host URL Brone SEHARUSNYA dibatasi ke allowlist (default `brone.ub.ac.id`, dapat diganti untuk Moodle lain via konfigurasi eksplisit). | S | M8 | ⬜ |
-| FR-BRONE-08 | Heed SEHARUSNYA mendeteksi dan menyampaikan perubahan penting: tenggat dimajukan/dimundurkan, tugas baru muncul. | S | M3 | ⬜ |
-| FR-BRONE-09 | **Opsional:** Heed BOLEH memakai token web service Moodle (jika diaktifkan admin Brone) untuk status pengumpulan, nilai, pengumuman, dan materi baru. Token disimpan di vault; hanya izin baca. | C | M7 | ⬜ (bergantung [S-2](#spike-riset-wajib-sebelum-implementasi)) |
-| FR-BRONE-10 | Tugas yang statusnya diketahui "sudah dikumpulkan" (bila FR-BRONE-09 ada) SEHARUSNYA otomatis ditandai selesai dan pengingatnya berhenti. | S | M7 | ⬜ |
+| FR-BRONE-01 | Heed MUST periodically fetch assignments and deadlines from the user's Brone iCal export URL (`HEED_SYNC_INTERVAL`, default 20 minutes, minimum 5 minutes). | M | M2 | ✅ |
+| FR-BRONE-02 | Fetching MUST use `https` only, with a 5 MiB size limit, a redirect limit, and a timeout. The URL (which carries the token) MUST be stripped from all error messages. | M | M2 | ✅ |
+| FR-BRONE-03 | The parser MUST handle line folding, parameters, escapes, and UTC/TZID/floating/all-day times; all-day events map to 23:59 in the user's time zone; `CANCELLED` events are dropped; HTML descriptions are sanitized. | M | M2 | ✅ |
+| FR-BRONE-04 | Sync MUST be idempotent and computed by a pure function (`planSync`): insert new items, update changed ones, mark items missing from the feed as `removed`, and **reset reminder history** when a deadline changes. | M | M2 | ✅ |
+| FR-BRONE-05 | An empty or invalid feed MUST **not** be treated as "every assignment was deleted"; the sync is reported as failed and existing data is kept. | M | M2 | ✅ |
+| FR-BRONE-06 | **New** items whose deadline passed more than 24 hours ago (`gracePast`) MUST be ignored (not stored); items that reappear after being marked `removed` MUST be reopened; items the user marked `done`/`dismissed` MUST keep their status. | M | M2 | ✅ |
+| FR-BRONE-07 | The Brone URL host SHOULD be restricted to an allowlist (default `brone.ub.ac.id`, overridable for other Moodle sites through explicit configuration). | S | M8 | ⬜ |
+| FR-BRONE-08 | Heed SHOULD detect and report significant changes: deadlines moved earlier or later, new assignments appearing. | S | M3 | ⬜ |
+| FR-BRONE-09 | **Optional:** Heed MAY use a Moodle web service token (if enabled by the Brone administrators) for submission status, grades, announcements, and new materials. The token is stored in the vault with read-only permissions. | C | M7 | ⬜ (depends on [S-2](#mandatory-research-spikes-before-implementation)) |
+| FR-BRONE-10 | Assignments known to be "submitted" (when FR-BRONE-09 exists) SHOULD be marked done automatically and their reminders stopped. | S | M7 | ⬜ |
 
-### 7.3 Mesin pengingat (REM)
+### 7.3 Reminder engine (REM)
 
-| ID | Requirement | Pri | Rilis | Status |
+| ID | Requirement | Pri | Release | Status |
 |---|---|---|---|---|
-| FR-REM-01 | Offset pengingat WAJIB dapat dikonfigurasi (default `3d,1d,3h`). | M | M2 | ✅ |
-| FR-REM-02 | Evaluasi WAJIB menghasilkan **paling banyak satu pengingat per item per evaluasi**: offset paling mendesak; semua offset yang terlewati ikut ditandai terkirim agar tidak ada pengingat ganda beruntun. | M | M2 | ✅ |
-| FR-REM-03 | Jam tenang (default 23:00–06:00, zona pengguna) WAJIB menunda pengingat; tenggat dalam `HEED_QUIET_URGENT_WITHIN` (default 2 jam) WAJIB tetap dikirim. | M | M2 | ✅ |
-| FR-REM-04 | Snooze WAJIB dibatasi: tidak lewat `tenggat − 5 menit`, maksimum 7 hari. Setelah snooze berakhir WAJIB ada pengingat "snooze selesai". | M | M2 | ✅ |
-| FR-REM-05 | Pengiriman WAJIB berurutan *mark → send → rollback-bila-gagal* sehingga kegagalan kirim tidak menghilangkan pengingat, dan rollback WAJIB tetap jalan walau konteks dibatalkan saat shutdown (`context.WithoutCancel`). | M | M2 | ✅ |
-| FR-REM-06 | Pengingat WAJIB berupa kartu (embed) dengan judul, mata kuliah, tenggat relatif+absolut (WIB/WITA/WIT), tautan ke Brone, warna sesuai urgensi, dan tombol aksi. | M | M2 | ✅ |
-| FR-REM-07 | Pengingat WAJIB me-mention pemilik jika `HEED_DISCORD_OWNER_ID` diisi, dan **tidak** boleh memicu `@everyone`/`@here`/role (AllowedMentions dibatasi). | M | M2 | 🟡 (kartu pengingat ✅: hanya pemilik yang boleh di-mention; pesan non-pengingat lain WAJIB memakai `AllowedMentions` kosong secara default) |
-| FR-REM-08 | Offset dan jam tenang SEHARUSNYA dapat diubah lewat perintah (`/pengaturan`) dan disimpan di DB, menimpa default env. | S | M3 | ⬜ |
-| FR-REM-09 | Pengingat untuk tugas pribadi (`/todo`) dan event Calendar WAJIB memakai mesin yang sama (satu `Item` abstrak, `Source` berbeda). | M | M3–M5 | ⬜ |
-| FR-REM-10 | Eskalasi untuk tenggat sangat dekat yang belum ditangani SEHARUSNYA dapat dikonfigurasi (mis. ulangi tiap 30 menit pada jam terakhir), default mati. | C | M8+ | ⬜ |
+| FR-REM-01 | Reminder offsets MUST be configurable (default `3d,1d,3h`). | M | M2 | ✅ |
+| FR-REM-02 | Evaluation MUST produce **at most one reminder per item per evaluation**: the most urgent offset; every elapsed offset is also marked sent to prevent back-to-back duplicates. | M | M2 | ✅ |
+| FR-REM-03 | Quiet hours (default 23:00–06:00, user time zone) MUST defer reminders; deadlines within `HEED_QUIET_URGENT_WITHIN` (default 2 hours) MUST still be delivered. | M | M2 | ✅ |
+| FR-REM-04 | Snooze MUST be bounded: not past `deadline − 5 minutes`, maximum 7 days. When a snooze ends there MUST be a "snooze ended" reminder. | M | M2 | ✅ |
+| FR-REM-05 | Delivery MUST follow *mark → send → rollback on failure* so a send failure never loses a reminder, and rollback MUST still run when the context is cancelled during shutdown (`context.WithoutCancel`). | M | M2 | ✅ |
+| FR-REM-06 | A reminder MUST be a card (embed) with title, course, relative and absolute deadline (WIB/WITA/WIT), a link to Brone, a color matching urgency, and action buttons. | M | M2 | ✅ |
+| FR-REM-07 | A reminder MUST mention the owner if `HEED_DISCORD_OWNER_ID` is set, and MUST **not** trigger `@everyone`/`@here`/role mentions (restricted AllowedMentions). | M | M2 | 🟡 (reminder cards ✅: only the owner may be mentioned; other non-reminder messages MUST use empty `AllowedMentions` by default) |
+| FR-REM-08 | Offsets and quiet hours SHOULD be changeable through a command (`/pengaturan`) and stored in the DB, overriding environment defaults. | S | M3 | ⬜ |
+| FR-REM-09 | Reminders for personal tasks (`/todo`) and Calendar events MUST use the same engine (one abstract `Item`, different `Source`). | M | M3–M5 | ⬜ |
+| FR-REM-10 | Escalation for very close, unhandled deadlines SHOULD be configurable (for example repeat every 30 minutes in the final hour), off by default. | C | M8+ | ⬜ |
 
-### 7.4 Antarmuka Discord (DSC)
+### 7.4 Discord interface (DSC)
 
-| ID | Requirement | Pri | Rilis | Status |
+| ID | Requirement | Pri | Release | Status |
 |---|---|---|---|---|
-| FR-DSC-01 | Bot WAJIB hanya melayani **satu channel** (`HEED_DISCORD_CHANNEL_ID`) dan, bila diisi, **satu pengguna** (`HEED_DISCORD_OWNER_ID`). Interaksi di luar itu WAJIB ditolak secara ephemeral tanpa membocorkan data. | M | M1 | ✅ |
-| FR-DSC-02 | Perintah slash WAJIB didaftarkan saat `ready`; jika `HEED_DISCORD_GUILD_ID` diisi, terdaftar per-guild (muncul seketika). | M | M1 | ✅ |
-| FR-DSC-03 | Interaksi WAJIB di-ack < 3 detik; pekerjaan lama memakai respons tertunda (deferred) lalu edit. | M | M2 | 🟡 |
-| FR-DSC-04 | Tombol memakai custom ID `item:<id>:<action>`; setelah aksi, pesan WAJIB diperbarui dan komponen dihapus secara eksplisit. | M | M2 | ✅ |
-| FR-DSC-05 | Tombol di pesan lama (item sudah selesai/dihapus) WAJIB ditangani dengan pesan yang jelas, bukan error. | M | M2 | 🟡 |
-| FR-DSC-06 | Bot WAJIB hanya meminta izin minimum: kirim pesan, embed, slash command. **Tanpa** Administrator dan **tanpa** privileged intent. | M | M1 | ✅ (dokumentasikan) |
-| FR-DSC-07 | Penanganan rate limit dan gangguan Discord WAJIB tidak merusak data (lihat FR-REM-05) dan dicoba ulang pada evaluasi berikutnya. | M | M2 | ✅ |
-| FR-DSC-08 | `/bantuan` SEHARUSNYA menampilkan daftar perintah dan status fitur yang aktif. | S | M3 | ⬜ |
+| FR-DSC-01 | The bot MUST serve only **one channel** (`HEED_DISCORD_CHANNEL_ID`) and, when set, **one user** (`HEED_DISCORD_OWNER_ID`). Interactions outside that scope MUST be rejected ephemerally without leaking data. | M | M1 | ✅ |
+| FR-DSC-02 | Slash commands MUST be registered on `ready`; if `HEED_DISCORD_GUILD_ID` is set, they are registered per guild (appearing immediately). | M | M1 | ✅ |
+| FR-DSC-03 | Interactions MUST be acknowledged in < 3 seconds; long-running work uses a deferred response followed by an edit. | M | M2 | 🟡 |
+| FR-DSC-04 | Buttons use the custom ID `item:<id>:<action>`; after an action, the message MUST be updated and its components explicitly removed. | M | M2 | ✅ |
+| FR-DSC-05 | Buttons on stale messages (item already done or deleted) MUST be handled with a clear message, not an error. | M | M2 | 🟡 |
+| FR-DSC-06 | The bot MUST request only minimum permissions: send messages, embeds, slash commands. **No** Administrator and **no** privileged intents. | M | M1 | ✅ (document) |
+| FR-DSC-07 | Rate limits and Discord outages MUST not corrupt data (see FR-REM-05) and are retried on the next evaluation. | M | M2 | ✅ |
+| FR-DSC-08 | `/bantuan` SHOULD show the list of commands and the status of enabled features. | S | M3 | ⬜ |
 
-**Perintah slash (acuan).** Nama pengguna-hadap berbahasa Indonesia, kecuali `/ask`.
+**Slash commands (reference).** User-facing names are in Indonesian, except `/ask`.
 
-| Perintah | Fungsi | Rilis |
+| Command | Function | Release |
 |---|---|---|
-| `/ping` | Cek hidup | M1 ✅ |
-| `/status` | Kesehatan sinkron, jumlah tugas terbuka, waktu sinkron terakhir | M1 ✅ |
-| `/tugas [rentang]` | Daftar tugas mendatang (`hari-ini`, `minggu-ini`, `semua`, dst.) dengan tombol aksi | M2 ✅ |
-| `/sinkron` | Paksa sinkron sekarang | M3 |
-| `/brief` | Tampilkan ringkasan pagi sekarang | M3 |
-| `/pengaturan` | Lihat/ubah offset, jam tenang, jam brief, zona waktu | M3 |
-| `/todo tambah\|daftar\|selesai\|hapus` | Tugas pribadi | pasca-M3 |
-| `/kalender daftar\|tambah\|ubah\|hapus` | CRUD event Google Calendar | M4–M5 |
-| `/kalender undang`, `/rsvp` | Undangan dan respons | M6 |
-| `/jadwal` | Jadwal kuliah hari ini/minggu ini | M7 (bersyarat) |
-| `/presensi` | Status/konfirmasi presensi | M7 (bersyarat) |
-| `/bantuan` | Bantuan | M3 |
-| `/ask <pertanyaan>` | Agen percakapan | M9 |
+| `/ping` | Liveness check | M1 ✅ |
+| `/status` | Sync health, open assignment count, last sync time | M1 ✅ |
+| `/tugas [rentang]` | Upcoming assignments (`hari-ini`, `minggu-ini`, `semua`, and so on) with action buttons | M2 ✅ |
+| `/sinkron` | Force a sync now | M3 |
+| `/brief` | Show the morning brief now | M3 |
+| `/pengaturan` | View and change offsets, quiet hours, brief time, time zone | M3 |
+| `/todo tambah\|daftar\|selesai\|hapus` | Personal tasks | Post-M3 |
+| `/kalender daftar\|tambah\|ubah\|hapus` | Google Calendar event CRUD | M4–M5 |
+| `/kalender undang`, `/rsvp` | Invitations and responses | M6 |
+| `/jadwal` | Today's or this week's class schedule | M7 (conditional) |
+| `/presensi` | Attendance status and confirmation | M7 (conditional) |
+| `/bantuan` | Help | M3 |
+| `/ask <question>` | Conversational agent | M9 |
 
-### 7.5 Brief pagi dan pengaturan (BRIEF, SET) — M3
+### 7.5 Morning brief and settings (BRIEF, SET) — M3
 
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-BRIEF-01 | Pada jam yang dapat diatur (default 06:30 zona pengguna), Heed WAJIB mengirim satu pesan ringkasan: tugas jatuh tempo hari ini dan 3 hari ke depan, event Calendar hari ini (bila terhubung), jumlah tugas terlambat. | M |
-| FR-BRIEF-02 | Brief WAJIB dilewati (tidak mengirim pesan kosong) bila tidak ada isi bermakna, kecuali pengguna mengaktifkan "selalu kirim". | S |
-| FR-BRIEF-03 | Brief WAJIB mengikuti jam tenang dan idempoten per hari (tidak terkirim dua kali walau restart). | M |
-| FR-SET-01 | Pengaturan pengguna (offset, jam tenang, jam brief, zona waktu, level mention) WAJIB disimpan di tabel `settings` dan divalidasi dengan aturan yang sama seperti env. | M |
-| FR-SET-02 | Urutan prioritas WAJIB: pengaturan DB > env > default. `/pengaturan reset` mengembalikan ke env/default. | M |
-| FR-SET-03 | Perubahan pengaturan WAJIB berlaku pada evaluasi pengingat berikutnya tanpa restart. | M |
+| FR-BRIEF-01 | At a configurable time (default 06:30 in the user's time zone), Heed MUST send a single summary message: assignments due today and in the next 3 days, today's Calendar events (when connected), and the number of overdue assignments. | M |
+| FR-BRIEF-02 | The brief MUST be skipped (no empty message) when there is nothing meaningful, unless the user enables "always send". | S |
+| FR-BRIEF-03 | The brief MUST respect quiet hours and be idempotent per day (never sent twice, even after a restart). | M |
+| FR-SET-01 | User settings (offsets, quiet hours, brief time, time zone, mention level) MUST be stored in the `settings` table and validated with the same rules as the environment. | M |
+| FR-SET-02 | Precedence MUST be: DB settings > environment > defaults. `/pengaturan reset` restores environment or default values. | M |
+| FR-SET-03 | Settings changes MUST take effect on the next reminder evaluation without a restart. | M |
 
-### 7.6 Kesehatan dan operasional (OPS) — M3/M8
+### 7.6 Health and operations (OPS) — M3/M8
+
+| ID | Requirement |
+|---|---|
+| FR-OPS-01 | After `N` (default 3) consecutive sync failures, Heed MUST notify the owner once (not repeatedly) with an actionable cause (for example "URL expired, replace it with `heed secret set …`"). On recovery there MUST be a short recovery message. |
+| FR-OPS-02 | The `sync_runs` table MUST record every sync (time, source, result, insert/update/remove counts, duration, secret-free error code). |
+| FR-OPS-03 | `/status` MUST show the last successful sync and the number of consecutive failures. |
+| FR-OPS-04 | Heed SHOULD be able to export user data (`heed export`) as JSON for portability. |
+
+### 7.7 Personal tasks (TODO) — post-M3
 
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-OPS-01 | Setelah `N` (default 3) kegagalan sinkron berturut-turut, Heed WAJIB memberi tahu pemilik sekali (tidak berulang-ulang), dengan penyebab yang dapat ditindaklanjuti (mis. "URL kedaluwarsa, ganti dengan `heed secret set …`"). Saat pulih WAJIB ada pesan pemulihan singkat. |
-| FR-OPS-02 | Tabel `sync_runs` WAJIB mencatat tiap sinkron (waktu, sumber, hasil, jumlah sisip/ubah/hapus, durasi, kode error tanpa rahasia). |
-| FR-OPS-03 | `/status` WAJIB menampilkan sinkron terakhir yang berhasil dan jumlah kegagalan beruntun. |
-| FR-OPS-04 | Heed SEHARUSNYA dapat mengekspor data pengguna (`heed export`) dalam JSON untuk portabilitas. |
-
-### 7.7 Tugas pribadi (TODO) — pasca-M3
-
-| ID | Requirement | Pri |
-|---|---|---|
-| FR-TODO-01 | Pengguna WAJIB dapat menambah tugas pribadi (judul, tenggat opsional, catatan) lewat `/todo tambah` dengan parsing tanggal yang jelas (format eksplisit + beberapa kata kunci seperti "besok 14.00"). | S |
-| FR-TODO-02 | Tugas pribadi WAJIB memakai `Item` dan mesin pengingat yang sama dengan `Source = "personal"`. | S |
-| FR-TODO-03 | `/tugas` WAJIB menampilkan tugas Brone dan pribadi bersama, dengan penanda sumber. | S |
+| FR-TODO-01 | Users MUST be able to add personal tasks (title, optional deadline, notes) through `/todo tambah` with clear date parsing (explicit formats plus keywords such as "besok 14.00"). | S |
+| FR-TODO-02 | Personal tasks MUST use the same `Item` and reminder engine with `Source = "personal"`. | S |
+| FR-TODO-03 | `/tugas` MUST show Brone and personal tasks together, with a source marker. | S |
 
 ### 7.8 Google Calendar (CAL) — M4–M6
 
-**Prasyarat produk:** OAuth *per-orang* memakai client OAuth milik pengguna sendiri (bukan client bersama).
-Scope minimum: `calendar.events` (ditambah scope baca daftar kalender bila diperlukan; tetapkan saat M4).
-Consent screen WAJIB berstatus **Production** (mode Testing+External membuat refresh token kedaluwarsa dalam 7 hari).
+**Product prerequisite:** *per-person* OAuth using the user's own OAuth client (not a shared client).
+Minimum scope: `calendar.events` (plus a calendar-list read scope if needed; to be decided in M4).
+The consent screen MUST be in **Production** status (Testing + External mode makes refresh tokens
+expire within 7 days).
 
-| ID | Requirement | Pri | Rilis |
+| ID | Requirement | Pri | Release |
 |---|---|---|---|
-| FR-CAL-01 | Alur otorisasi WAJIB dapat diselesaikan di mesin headless (mis. device flow atau salin-tempel kode), tanpa server web publik. Refresh token disimpan di vault. | M | M4 |
-| FR-CAL-02 | `/kalender daftar [rentang]` WAJIB menampilkan event dari kalender yang dipilih, dengan zona waktu benar dan all-day ditangani. | M | M4 |
-| FR-CAL-03 | `/kalender tambah` WAJIB membuat event (judul, mulai, selesai/durasi, kalender tujuan, lokasi, deskripsi) setelah **pratinjau dan konfirmasi** dengan tombol. | M | M4 |
-| FR-CAL-04 | `/kalender ubah` dan `/kalender hapus` WAJIB meminta konfirmasi dan menangani event berulang (hanya instans ini / seluruh seri) secara eksplisit. | M | M5 |
-| FR-CAL-05 | Banyak kalender WAJIB didukung lewat **alias** di konfigurasi/pengaturan (mis. `pribadi`, `kita`, `kampus`). Hak akses (`accessRole`) dari API WAJIB dihormati: kalender `reader` tidak dapat ditulis dan UI WAJIB menjelaskannya. | M | M5 |
-| FR-CAL-06 | Heed WAJIB menyinkronkan event kalender secara berkala (token sinkron inkremental `syncToken` bila tersedia), mendeteksi perubahan/pembatalan, dan memberi tahu perubahan relevan. | S | M5 |
-| FR-CAL-07 | Pengingat event Google SEHARUSNYA dicerminkan ke Discord memakai mesin pengingat (`Source = "gcal"`), dengan offset event sendiri bila ada, jika tidak memakai offset default. | S | M5 |
-| FR-CAL-08 | Pengguna WAJIB dapat mengundang peserta (surel/kontak beralias) ke event dan memilih apakah Google mengirim surel undangan. | M | M6 |
-| FR-CAL-09 | RSVP: Heed WAJIB menampilkan status undangan yang diterima dan memungkinkan pengguna menerima/menolak/mungkin lewat tombol; serta menampilkan status RSVP peserta pada event yang ia buat. | S | M6 |
-| FR-CAL-10 | Model berbagi: dukung **dua pola** tanpa memaksa salah satu: (a) kalender bersama yang sudah dibagikan di Google ("Kita"), (b) event di kalender sendiri dengan undangan. Pengguna memilih lewat alias/opsi saat tambah. | M | M6 |
-| FR-CAL-11 | Kontak: daftar kontak beralias (nama → surel) tersimpan di DB untuk undangan cepat; tidak membaca Google Contacts di versi 1.0. | S | M6 |
-| FR-CAL-12 | Kesalahan API (kuota, token dicabut, 403 akses) WAJIB diterjemahkan ke pesan yang dapat ditindaklanjuti; token dicabut WAJIB memicu notifikasi pemilik (FR-OPS-01). | M | M4 |
+| FR-CAL-01 | The authorization flow MUST be completable on a headless machine (for example device flow or copy-paste code), without a public web server. The refresh token is stored in the vault. | M | M4 |
+| FR-CAL-02 | `/kalender daftar [rentang]` MUST show events from the selected calendar with the correct time zone and all-day handling. | M | M4 |
+| FR-CAL-03 | `/kalender tambah` MUST create an event (title, start, end or duration, target calendar, location, description) after a **preview and button confirmation**. | M | M4 |
+| FR-CAL-04 | `/kalender ubah` and `/kalender hapus` MUST ask for confirmation and handle recurring events (this instance only / entire series) explicitly. | M | M5 |
+| FR-CAL-05 | Multiple calendars MUST be supported through **aliases** in configuration or settings (for example `pribadi`, `kita`, `kampus`). The API access role (`accessRole`) MUST be respected: `reader` calendars cannot be written and the UI MUST explain this. | M | M5 |
+| FR-CAL-06 | Heed MUST sync calendar events periodically (incremental `syncToken` when available), detect changes and cancellations, and report relevant changes. | S | M5 |
+| FR-CAL-07 | Google event reminders SHOULD be mirrored to Discord through the reminder engine (`Source = "gcal"`), using the event's own offsets when present and the default offsets otherwise. | S | M5 |
+| FR-CAL-08 | Users MUST be able to invite attendees (email or aliased contacts) to an event and choose whether Google sends invitation emails. | M | M6 |
+| FR-CAL-09 | RSVP: Heed MUST show the status of received invitations and let the user accept, decline, or tentatively accept with buttons, and show attendee RSVP status on events they created. | S | M6 |
+| FR-CAL-10 | Sharing model: support **two patterns** without forcing either: (a) a shared calendar already shared in Google ("Kita"), (b) events on one's own calendar with invitations. The user chooses through an alias or option when adding. | M | M6 |
+| FR-CAL-11 | Contacts: a list of aliased contacts (name → email) stored in the DB for quick invitations; Google Contacts is not read in version 1.0. | S | M6 |
+| FR-CAL-12 | API errors (quota, revoked token, 403 access) MUST be translated into actionable messages; a revoked token MUST trigger an owner notification (FR-OPS-01). | M | M4 |
 
-### 7.9 SIAM: jadwal dan presensi (SIAM) — M7, **bersyarat**
+### 7.9 SIAM: schedule and attendance (SIAM) — M7, **conditional**
 
-> **Peringatan.** Mekanisme presensi, keberadaan captcha, dan kebolehan akses otomatis di SIAM **belum
-> tervalidasi**. Dokumentasi UB menyebut presensi dibuka/ditutup dosen melalui sistem kampus (mis. SIADO/Gapura
-> Apps), sehingga sebagian presensi mungkin tidak ada di SIAM sama sekali. Seluruh bagian ini bergantung
-> pada hasil **Spike S-1 dan S-3** ([§17](#spike-riset-wajib-sebelum-implementasi)). Jika spike menyimpulkan
-> otomasi tidak layak, tidak aman, atau melanggar ketentuan kampus, Heed hanya mengerjakan **Tingkat A**.
+> **Warning.** The attendance mechanism, the presence of captchas, and whether automated access is
+> permitted on SIAM are **not yet validated**. UB documentation states that attendance is opened and
+> closed by lecturers through campus systems (for example SIADO/Gapura Apps), so some attendance may
+> not exist in SIAM at all. This entire section depends on the results of **Spikes S-1 and S-3**
+> ([§17](#mandatory-research-spikes-before-implementation)). If the spikes conclude that automation
+> is infeasible, unsafe, or violates campus rules, Heed builds **Tier A** only.
 
-Heed mendefinisikan **tiga tingkat kemampuan** sebagai port `Attendance`, diimplementasikan bertahap:
+Heed defines **three capability tiers** behind an `Attendance` port, implemented incrementally:
 
-| Tingkat | Kemampuan | Kredensial | Risiko |
+| Tier | Capability | Credentials | Risk |
 |---|---|---|---|
-| **A — Pengingat + tautan** | Dari jadwal kuliah (kalender/iCal/impor manual), Heed mengingatkan "kelas X mulai pukul …, presensi biasanya dibuka sekarang" dengan tombol tautan langsung ke halaman presensi resmi. | Tidak ada | Rendah |
-| **B — Deteksi** | Heed mendeteksi bahwa presensi sedang dibuka dan memberi tahu. | Perlu sesi/akun SIAM | Sedang |
-| **C — Konfirmasi lalu kirim** | Setelah pengguna menekan tombol konfirmasi untuk sesi tertentu, Heed meneruskan presensi atas namanya. | Perlu sesi/akun SIAM | Tinggi |
+| **A — Reminder + link** | From the class schedule (calendar, iCal, or manual import), Heed reminds "class X starts at …, attendance usually opens now" with a link button to the official attendance page. | None | Low |
+| **B — Detection** | Heed detects that attendance is open and notifies the user. | Requires a SIAM session or account | Medium |
+| **C — Confirm then submit** | After the user presses a confirmation button for a specific session, Heed submits attendance on their behalf. | Requires a SIAM session or account | High |
 
-| ID | Requirement | Pri | Tingkat |
+| ID | Requirement | Pri | Tier |
 |---|---|---|---|
-| FR-SIAM-01 | Heed WAJIB menyediakan Tingkat A tanpa kredensial UB, memakai data jadwal yang tersedia lewat jalur aman. | M | A |
-| FR-SIAM-02 | Jika Tingkat B/C dibangun, kredensial SIAM **opsional** (opt-in eksplisit per instance), disimpan hanya di vault terenkripsi, dengan peringatan jelas saat `heed secret set` dan di dokumentasi. Alternatif (impor cookie sesi berumur pendek) WAJIB dipertimbangkan di Spike S-1. | M | B/C |
-| FR-SIAM-03 | Heed **TIDAK PERNAH** mengirim presensi tanpa tombol konfirmasi dari pemilik untuk **sesi spesifik tersebut** pada saat itu juga. Tidak ada mode "otomatis", tidak ada jadwal kirim, tidak ada konfirmasi massal. | M (invarian) | C |
-| FR-SIAM-04 | Heed **TIDAK** memalsukan lokasi, perangkat, atau identitas, tidak memecahkan captcha, dan tidak melewati kontrol akses. Jika SIAM meminta captcha/OTP, Heed menyerahkan kembali ke pengguna dengan tautan. | M (invarian) | B/C |
-| FR-SIAM-05 | Setiap upaya presensi WAJIB dicatat di `attendance_audit` (waktu, sesi, hasil, tanpa rahasia) dan ditampilkan lewat `/presensi riwayat`. | M | C |
-| FR-SIAM-06 | Untuk mengurangi dampak jika SIAM berubah/menolak, adapter WAJIB gagal dengan aman ("tidak bisa memastikan presensi, buka tautan ini"), tidak mencoba berulang agresif, dan menghormati pembatasan laju. | M | B/C |
-| FR-SIAM-07 | `/jadwal` SEHARUSNYA menampilkan jadwal kuliah (hari ini/minggu ini) dari sumber yang valid (SIAM bila Spike S-1 menyetujui, atau impor). | S | A |
-| FR-SIAM-08 | Rekap kehadiran dan peringatan batas minimal kehadiran (mis. 75%; periksa aturan fakultas) SEHARUSNYA tersedia jika data dapat diperoleh dengan aman. | C | B |
-| FR-SIAM-09 | Kegagalan login berulang WAJIB dihentikan otomatis (hindari penguncian akun) dan dilaporkan ke pemilik. | M | B/C |
+| FR-SIAM-01 | Heed MUST provide Tier A without UB credentials, using schedule data available through safe channels. | M | A |
+| FR-SIAM-02 | If Tier B/C is built, SIAM credentials are **optional** (explicit per-instance opt-in), stored only in the encrypted vault, with a clear warning at `heed secret set` and in the documentation. An alternative (importing a short-lived session cookie) MUST be evaluated in Spike S-1. | M | B/C |
+| FR-SIAM-03 | Heed **NEVER** submits attendance without a confirmation button press from the owner for **that specific session** at that moment. There is no "automatic" mode, no scheduled submission, and no bulk confirmation. | M (invariant) | C |
+| FR-SIAM-04 | Heed does **NOT** spoof location, device, or identity, does not solve captchas, and does not bypass access controls. If SIAM requests a captcha or OTP, Heed hands control back to the user with a link. | M (invariant) | B/C |
+| FR-SIAM-05 | Every attendance attempt MUST be recorded in `attendance_audit` (time, session, result, no secrets) and shown through `/presensi riwayat`. | M | C |
+| FR-SIAM-06 | To limit impact if SIAM changes or rejects requests, the adapter MUST fail safely ("cannot confirm attendance, open this link"), MUST not retry aggressively, and MUST respect rate limits. | M | B/C |
+| FR-SIAM-07 | `/jadwal` SHOULD show the class schedule (today or this week) from a valid source (SIAM if Spike S-1 approves, or an import). | S | A |
+| FR-SIAM-08 | Attendance summaries and minimum-attendance warnings (for example 75%; check faculty rules) SHOULD be available if the data can be obtained safely. | C | B |
+| FR-SIAM-09 | Repeated login failures MUST be stopped automatically (to avoid account lockout) and reported to the owner. | M | B/C |
 
-### 7.10 Gmail (MAIL) — pasca-1.0
+### 7.10 Gmail (MAIL) — post-1.0
 
-Tidak termasuk 1.0. Persyaratan awal untuk perencanaan:
+Not part of 1.0. Initial requirements for planning:
 
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-MAIL-01 | Hanya-baca secara default (scope minimal); tidak ada kirim/hapus surel di v1. | M |
-| FR-MAIL-02 | Notifikasi surel penting berdasarkan aturan eksplisit pengguna (pengirim/label/kata kunci), bukan "AI memutuskan". | S |
-| FR-MAIL-03 | Isi surel tidak disimpan permanen; hanya metadata minimal yang diperlukan untuk dedup. | M |
-| FR-MAIL-04 | Verifikasi kembali kebijakan scope sensitif/terbatas Google untuk klien OAuth milik sendiri saat fase ini dimulai. | M |
+| FR-MAIL-01 | Read-only by default (minimal scope); no sending or deleting email in v1. | M |
+| FR-MAIL-02 | Notifications for important email based on explicit user rules (sender, label, keyword), not "the AI decides". | S |
+| FR-MAIL-03 | Email bodies are not stored permanently; only the minimum metadata needed for deduplication. | M |
+| FR-MAIL-04 | Re-verify Google's sensitive and restricted scope policy for self-owned OAuth clients when this phase starts. | M |
 
-### 7.11 Agen `/ask`, API, dan MCP (AGT) — M9
+### 7.11 `/ask` agent, API, and MCP (AGT) — M9
 
-Detail rancangan ada di dokumen `agent.md` yang sudah ada; ringkasan requirement:
+Design details are in the existing `agent.md`; requirement summary:
 
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-AGT-01 | `/ask` WAJIB berada di repo yang sama, memakai **use case** yang sama dengan perintah slash, lewat registry tool (`internal/agent/tools`). Tidak ada jalur data paralel. | M |
-| FR-AGT-02 | Tool WAJIB dikelompokkan dalam tingkat izin: **baca** (bebas), **ubah** (wajib konfirmasi tombol, pratinjau dampak), **terlarang** (tidak pernah terpapar ke agen). **Presensi termasuk terlarang** untuk agen. | M |
-| FR-AGT-03 | Konten tak tepercaya (judul/deskripsi tugas, isi surel, nama event) WAJIB diperlakukan sebagai data, bukan instruksi (mitigasi prompt injection): dibingkai jelas di prompt, tanpa kemampuan memicu tool ubah tanpa konfirmasi manusia. | M |
-| FR-AGT-04 | Penyedia LLM WAJIB dapat diganti lewat port `internal/llm` (hosted atau lokal); kunci API disimpan di vault; batas token/biaya dan batas laju dapat dikonfigurasi. | M |
-| FR-AGT-05 | API webhook/HTTP lokal opsional (autentikasi token, bind localhost default) SEHARUSNYA mengekspos use case untuk n8n/otomasi; mati secara default. | S |
-| FR-AGT-06 | Heed BOLEH mengekspos use case baca sebagai server MCP lokal. | C |
+| FR-AGT-01 | `/ask` MUST live in the same repository and use the same **use cases** as slash commands through a tool registry (`internal/agent/tools`). There is no parallel data path. | M |
+| FR-AGT-02 | Tools MUST be grouped into permission tiers: **read** (free), **write** (requires button confirmation and an impact preview), **forbidden** (never exposed to the agent). **Attendance is forbidden** for the agent. | M |
+| FR-AGT-03 | Untrusted content (assignment titles and descriptions, email bodies, event names) MUST be treated as data, not instructions (prompt injection mitigation): clearly framed in the prompt, and unable to trigger write tools without human confirmation. | M |
+| FR-AGT-04 | The LLM provider MUST be replaceable through the `internal/llm` port (hosted or local); the API key is stored in the vault; token and cost limits and rate limits are configurable. | M |
+| FR-AGT-05 | An optional local webhook/HTTP API (token authentication, bound to localhost by default) SHOULD expose use cases for n8n and automation; disabled by default. | S |
+| FR-AGT-06 | Heed MAY expose read use cases as a local MCP server. | C |
 
-### 7.12 Backlog fitur tambahan
+### 7.12 Additional feature backlog
 
-Urutan menurut manfaat (dari roadmap), semuanya **Could/Should** pasca-1.0 kecuali dinaikkan:
+Ordered by value (from the roadmap); all are **Could/Should** post-1.0 unless promoted:
 
-1. `/todo` pribadi (diangkat ke Should, §7.7)
-2. Rekap presensi dan peringatan batas kehadiran
-3. Pembaruan mata kuliah Brone: materi baru, pengumuman dosen, kuis dibuka/ditutup, nilai terbit
-4. Kalender akademik: tenggat KRS, pembayaran UKT, jadwal UTS/UAS dengan hitung mundur
-5. Blok belajar otomatis menjelang deadline besar; ringkasan mingguan Minggu malam
-6. Pelacak skripsi: tonggak, jadwal bimbingan, pengingat revisi
-7. Pencari waktu kosong ("kapan aku bebas 2 jam minggu ini?") memakai tugas + kalender
+1. Personal `/todo` (promoted to Should, §7.7)
+2. Attendance summary and attendance threshold warnings
+3. Brone course updates: new materials, lecturer announcements, quizzes opening and closing, grades published
+4. Academic calendar: KRS deadlines, tuition (UKT) payments, midterm and final exam schedules with countdowns
+5. Automatic study blocks ahead of large deadlines; weekly summary on Sunday evening
+6. Thesis tracker: milestones, supervision schedule, revision reminders
+7. Free-time finder ("when am I free for 2 hours this week?") using tasks and calendar
 
-### 7.13 Migrasi dan penamaan (MIG)
+### 7.13 Migration and naming (MIG)
 
-| ID | Requirement | Pri | Rilis |
+| ID | Requirement | Pri | Release |
 |---|---|---|---|
-| MIG-1 | Proyek WAJIB diganti nama dari `ubot` ke **Heed** secara menyeluruh: module path Go, nama binary (`heed`), prefix env (`HEED_`), nama image/service/volume Docker, workflow CI, README, ADR, dan seluruh dokumen. | M | M0 |
-| MIG-2 | Selama masa transisi, loader konfigurasi SEHARUSNYA membaca `UBOT_*` sebagai alias terdepresiasi dengan peringatan log, dihapus di rilis berikutnya. (Hanya relevan jika sudah ada instance berjalan.) | S | M0 |
-| MIG-3 | File `LICENSE` WAJIB ditambahkan sebelum repo dibuka ke publik (lihat D-1). README WAJIB memuat pernyataan: *"Proyek independen, tidak berafiliasi dengan Universitas Brawijaya."* | M | M0 |
+| MIG-1 | The project MUST be renamed from `ubot` to **Heed** throughout: Go module path, binary name (`heed`), environment prefix (`HEED_`), Docker image/service/volume names, CI workflow, README, ADRs, and all documents. | M | M0 ✅ |
+| MIG-2 | During the transition, the configuration loader SHOULD read `UBOT_*` as deprecated aliases with a log warning, removed in the next release. (Relevant only if instances are already running.) | S | M0 (skipped: no running instances) |
+| MIG-3 | A `LICENSE` file MUST be added before the repository is made public (see D-1). The README MUST include the statement: *"Independent project, not affiliated with Universitas Brawijaya."* | M | M0 ✅ |
 
 ---
 
-## 8. Spesifikasi perilaku kunci
+## 8. Key behavior specifications
 
-### 8.1 Semantik pengingat
+### 8.1 Reminder semantics
 
-Bagian ini normatif; implementasi ada di `internal/reminder` sebagai fungsi murni
-`Evaluate(policy, now, items, sent) []Decision`. Setiap perubahan aturan WAJIB disertai test.
+This section is normative; the implementation lives in `internal/reminder` as the pure function
+`Evaluate(policy, now, items, sent) []Decision`. Every rule change MUST be accompanied by tests.
 
-1. **Kandidat.** Item `Active()` (status `open`) dengan tenggat di masa depan atau dalam jendela urgensi.
-2. **Offset.** Untuk tiap offset `o` yang waktu pemicunya (`tenggat − o`) ≤ `now` dan belum tercatat terkirim, offset itu "terpicu".
-3. **Satu per evaluasi.** Dari offset terpicu, pilih yang **paling mendesak** (offset terkecil). Kirim satu pengingat; tandai *semua* offset terpicu sebagai terkirim.
-4. **Jam tenang.** Bila `now` dalam jam tenang: tunda (tidak menandai) kecuali sisa waktu ≤ `UrgentWithin`.
-5. **Snooze.** Item dengan `SnoozedUntil > now` dilewati. Saat `SnoozedUntil ≤ now`, kirim pengingat "snooze selesai" dan bersihkan snooze (`ClearSnooze`). Snooze dijepit ke `tenggat − 5m` dan maksimum 7 hari; di luar itu → `ErrInvalidSnooze` / `ErrTooCloseToDeadline`.
-6. **Perubahan tenggat.** Bila tenggat berubah di sumber, riwayat pengingat item di-reset (`ResetReminders`) agar offset dihitung ulang.
-7. **Urutan pengiriman.** `MarkSent` → `Notifier.Send` → bila gagal `Unmark` (dengan konteks yang tidak ikut dibatalkan saat shutdown).
-8. **Determinisme.** Hanya `Clock` yang menyediakan waktu; tidak ada `time.Now()` di inti.
+1. **Candidates.** `Active()` items (status `open`) with a deadline in the future or within the urgency window.
+2. **Offsets.** For each offset `o` whose trigger time (`deadline − o`) is ≤ `now` and not yet recorded as sent, that offset has "fired".
+3. **One per evaluation.** Among the fired offsets, choose the **most urgent** (smallest offset). Send one reminder; mark *all* fired offsets as sent.
+4. **Quiet hours.** When `now` falls within quiet hours: defer (do not mark) unless the remaining time is ≤ `UrgentWithin`.
+5. **Snooze.** Items with `SnoozedUntil > now` are skipped. When `SnoozedUntil ≤ now`, send a "snooze ended" reminder and clear the snooze (`ClearSnooze`). Snooze is clamped to `deadline − 5m` and a maximum of 7 days; outside that → `ErrInvalidSnooze` / `ErrTooCloseToDeadline`.
+6. **Deadline changes.** When a deadline changes at the source, the item's reminder history is reset (`ResetReminders`) so offsets are recomputed.
+7. **Delivery order.** `MarkSent` → `Notifier.Send` → on failure `Unmark` (with a context that is not cancelled during shutdown).
+8. **Determinism.** Only `Clock` provides time; there is no `time.Now()` in the core.
 
-**Contoh penerimaan.**
+**Acceptance examples.**
 
-- *Given* tugas jatuh tempo Jumat 23:59, *when* sekarang Selasa 23:59 (offset 3d) dan bukan jam tenang, *then* tepat satu pengingat "3 hari" terkirim.
-- *Given* bot mati selama 2 hari dan baru hidup Kamis 12:00 (offset 3d dan 1d terlewati, 3h belum), *then* hanya satu pengingat (yang paling mendesak, 1d) terkirim, dan 3d ditandai terkirim.
-- *Given* sekarang 01:00 dan tenggat 05:00 (4 jam lagi), *then* ditunda sampai 06:00 karena > 2 jam; *given* tenggat 02:30, *then* dikirim langsung (≤ 2 jam).
-- *Given* pengguna menunda 3 jam dan tenggat 2 jam lagi, *then* ditolak/dijepit dan pengguna diberi tahu.
-- *Given* dosen memundurkan tenggat, *then* offset dihitung ulang dari tenggat baru.
+- *Given* an assignment due Friday 23:59, *when* it is Tuesday 23:59 (3d offset) and not quiet hours, *then* exactly one "3 days" reminder is sent.
+- *Given* the bot was down for 2 days and comes back Thursday 12:00 (3d and 1d offsets elapsed, 3h not yet), *then* only one reminder (the most urgent, 1d) is sent, and 3d is marked sent.
+- *Given* it is 01:00 and the deadline is 05:00 (4 hours away), *then* the reminder is deferred until 06:00 because > 2 hours; *given* a 02:30 deadline, *then* it is sent immediately (≤ 2 hours).
+- *Given* the user snoozes 3 hours and the deadline is 2 hours away, *then* the snooze is rejected or clamped and the user is informed.
+- *Given* a lecturer extends a deadline, *then* offsets are recomputed from the new deadline.
 
-### 8.2 Semantik sinkron
+### 8.2 Sync semantics
 
-1. Ambil feed → parse → rencanakan (`planSync`, murni) → terapkan atomik (`ItemRepository.Apply(ChangeSet)`) dalam satu transaksi.
-2. Feed kosong/tidak valid → gagal, tidak menghapus apa pun (FR-BRONE-05).
-3. Item `open` yang hilang dari feed **tidak kosong** dan tenggatnya masih di depan → ditandai `removed` (pengingat berhenti); jika tenggatnya sudah lewat, dibiarkan. Item `removed` yang muncul kembali → dibuka kembali. Item baru dengan tenggat lebih dari 24 jam di belakang (`gracePast`) diabaikan.
-4. Item yang ditandai pengguna (`done`/`dismissed`) **mempertahankan** statusnya pada sinkron berikutnya (perilaku sekarang). Apakah perubahan tenggat yang signifikan harus membuka kembali item `done` belum diputuskan; aturannya wajib ditetapkan di ADR 0008 sebelum M3 (D-5).
-5. Sinkron mencatat `sync_runs` (FR-OPS-02) dan memperbarui `Health`.
+1. Fetch feed → parse → plan (`planSync`, pure) → apply atomically (`ItemRepository.Apply(ChangeSet)`) in one transaction.
+2. Empty or invalid feed → failure, nothing deleted (FR-BRONE-05).
+3. `open` items missing from a **non-empty** feed whose deadline is still ahead → marked `removed` (reminders stop); if the deadline has passed, they are left alone. `removed` items that reappear → reopened. New items with a deadline more than 24 hours in the past (`gracePast`) are ignored.
+4. Items the user marked (`done`/`dismissed`) **keep** their status on subsequent syncs (current behavior). Whether a significant deadline change should reopen a `done` item is undecided; the rule MUST be set in ADR 0008 before M3 (D-5).
+5. Sync records `sync_runs` (FR-OPS-02) and updates `Health`.
 
-### 8.3 Alur konfirmasi tindakan ubah
+### 8.3 Write-action confirmation flow
 
-Semua tindakan yang mengubah sistem eksternal (event Calendar, undangan, presensi, dan tool agen jenis ubah) mengikuti pola yang sama:
+Every action that changes an external system (Calendar events, invitations, attendance, and agent write tools) follows the same pattern:
 
-1. Parse dan validasi niat.
-2. Tampilkan **pratinjau** dampak (apa yang dibuat/diubah/dihapus, dengan waktu absolut dan zona).
-3. Minta konfirmasi tombol (✅ Lanjut / ✖ Batal), kedaluwarsa dalam 5 menit.
-4. Eksekusi hanya jika yang menekan adalah pemilik dan pratinjau masih valid (hash niat cocok).
-5. Catat audit; laporkan hasil dengan tautan ke objek.
+1. Parse and validate the intent.
+2. Show a **preview** of the impact (what will be created, changed, or deleted, with absolute times and time zone).
+3. Ask for button confirmation (✅ Continue / ✖ Cancel), expiring after 5 minutes.
+4. Execute only if the person pressing is the owner and the preview is still valid (intent hash matches).
+5. Record an audit entry; report the result with a link to the object.
 
-### 8.4 Alur penyiapan pengguna baru (acuan UX)
+### 8.4 New user setup flow (UX reference)
 
-1. Buat aplikasi + bot Discord, aktifkan Developer Mode, salin ID channel/pengguna/server.
-2. `heed keygen` → isi `.env`.
-3. Di Brone: ekspor kalender → salin URL → `heed secret set brone_ical_url` (stdin).
+1. Create a Discord application and bot, enable Developer Mode, copy the channel, user, and server IDs.
+2. `heed keygen` → fill in `.env`.
+3. In Brone: export calendar → copy URL → `heed secret set brone_ical_url` (stdin).
 4. `docker compose up -d`.
-5. `/ping` lalu `/status` → harus menampilkan sinkron pertama berhasil.
-6. `heed doctor` memeriksa semuanya dan menunjukkan langkah berikutnya.
+5. `/ping` then `/status` → must show the first successful sync.
+6. `heed doctor` checks everything and shows the next step.
 
-Kriteria: ≤ 30 menit untuk pengguna non-pengembang (metrik §3.3).
-
----
-
-## 9. Requirement non-fungsional
-
-### 9.1 Keamanan (NFR-SEC)
-
-| ID | Requirement |
-|---|---|
-| NFR-SEC-01 | Semua rahasia saat istirahat terenkripsi AES-256-GCM; nama rahasia dipakai sebagai AAD agar blob tidak dapat dipindah antar-nama. Kunci 32 byte dari `HEED_ENCRYPTION_KEY` (base64), tidak pernah disimpan di DB. |
-| NFR-SEC-02 | Nonce unik per enkripsi; gagal dekripsi tidak membocorkan detail (tanpa oracle). |
-| NFR-SEC-03 | Tidak ada rahasia di log, pesan error, embed Discord, atau stack trace. Wajib ada test yang mem-*fuzz* jalur error utama dan memeriksa tidak ada token/URL bocor (mis. `withoutURL`). |
-| NFR-SEC-04 | Container berjalan non-root pada image distroless, filesystem read-only, `cap_drop: ALL`, `no-new-privileges`, volume data bernama. |
-| NFR-SEC-05 | Permukaan jaringan minimum: hanya egress ke Discord, Brone (host allowlist), Google (bila aktif), dan LLM (bila aktif). Tidak ada port masuk secara default. |
-| NFR-SEC-06 | Konten dari sumber eksternal (judul/deskripsi) WAJIB disanitasi sebelum ditampilkan: batasi panjang, hapus mention massal, netralkan markdown berbahaya; `AllowedMentions` WAJIB dibatasi hanya ke pemilik. |
-| NFR-SEC-07 | Dependensi WAJIB dipindai (govulncheck dan pembaruan otomatis di CI); versi dikunci lewat `go.sum`; rilis ditandatangani dan disertai SBOM (M8). |
-| NFR-SEC-08 | Konfirmasi tindakan sensitif WAJIB divalidasi di sisi server (ID pengguna + token niat), bukan hanya bergantung pada tombol. |
-
-### 9.2 Privasi (NFR-PRIV)
-
-| ID | Requirement |
-|---|---|
-| NFR-PRIV-01 | Data tetap di mesin pengguna; tidak ada telemetri, analitik, atau panggilan "phone home". |
-| NFR-PRIV-02 | Data minimum: simpan hanya yang diperlukan (judul, tenggat, tautan, status). Isi surel dan materi kuliah tidak disimpan permanen. |
-| NFR-PRIV-03 | Pengguna dapat menghapus semua datanya (`heed purge` atau hapus volume) dan mengekspor (`heed export`). |
-| NFR-PRIV-04 | Bila `/ask` memakai LLM hosted, dokumentasi WAJIB menjelaskan data apa yang dikirim ke pihak ketiga, dan konteks WAJIB diminimalkan. |
-
-### 9.3 Keandalan (NFR-REL)
-
-| ID | Requirement |
-|---|---|
-| NFR-REL-01 | Pengingat bersifat *at-least-once dengan dedup*: kegagalan kirim tidak menghilangkan pengingat; dedup mencegah duplikat (UNIQUE pada riwayat terkirim). |
-| NFR-REL-02 | Setiap job terjadwal WAJIB memulihkan diri dari panic dan error tanpa menghentikan proses; error dicatat dan dihitung. |
-| NFR-REL-03 | Sinkron tidak boleh merusak data pada kegagalan parsial (transaksi atomik). |
-| NFR-REL-04 | Restart kapan saja aman: tidak ada status penting hanya di memori. |
-| NFR-REL-05 | Ketergantungan eksternal gagal secara terisolasi: Brone down tidak mematikan bot; Discord down tidak menghapus pengingat. |
-| NFR-REL-06 | Backoff eksponensial dengan jitter untuk percobaan ulang jaringan; hormati `Retry-After`. |
-
-### 9.4 Kinerja dan sumber daya (NFR-PERF)
-
-| ID | Requirement |
-|---|---|
-| NFR-PERF-01 | Berjalan nyaman pada VPS 512 MiB / 1 vCPU atau Raspberry Pi; memori idle < 100 MiB. |
-| NFR-PERF-02 | Satu koneksi SQLite (mode WAL) cukup; kueri utama dengan indeks sesuai skala ≤ 10.000 item. |
-| NFR-PERF-03 | Slash command lokal merespons p95 < 1 detik; semua interaksi di-ack < 3 detik. |
-| NFR-PERF-04 | Interval sinkron minimum 5 menit untuk menghormati Brone; tidak ada pemanggilan paralel ke sumber yang sama. |
-
-### 9.5 Kemudahan operasi dan observabilitas (NFR-OPS)
-
-| ID | Requirement |
-|---|---|
-| NFR-OPS-01 | Log terstruktur dengan korelasi (`run_id`, `source`, `item_id`) dan durasi. |
-| NFR-OPS-02 | `/status` dan `heed doctor` memberi diagnosis yang dapat ditindaklanjuti (apa yang salah, apa langkahnya). |
-| NFR-OPS-03 | Metrik Prometheus opsional (mati secara default) SEHARUSNYA tersedia untuk pengguna yang menginginkannya. |
-| NFR-OPS-04 | Pembaruan: ganti image/tag, migrasi otomatis, cadangan otomatis sebelum migrasi; versi mengikuti SemVer dan `CHANGELOG`. |
-
-### 9.6 Kemudahan pemeliharaan (NFR-MAINT)
-
-| ID | Requirement |
-|---|---|
-| NFR-MAINT-01 | Arsitektur heksagonal ditegakkan: paket inti tidak mengimpor adapter; dependensi pihak ketiga hanya di `internal/adapters/*` dan `internal/store/*` (ditegakkan oleh test/linter impor). |
-| NFR-MAINT-02 | Stdlib-first: dependensi baru memerlukan justifikasi tertulis (ADR atau catatan PR). |
-| NFR-MAINT-03 | Setiap keputusan arsitektur penting dicatat sebagai ADR bernomor. |
-| NFR-MAINT-04 | `gofmt`, `go vet`, `staticcheck`/`golangci-lint` bersih; cakupan test paket inti ≥ 85%. |
-
-### 9.7 Lokalisasi (NFR-I18N)
-
-| ID | Requirement |
-|---|---|
-| NFR-I18N-01 | Teks pengguna-hadap berbahasa Indonesia, dipusatkan di satu paket presentasi sehingga mudah diganti/ditambah bahasa (Inggris di pasca-1.0). |
-| NFR-I18N-02 | Zona waktu pengguna dapat diatur (default `Asia/Jakarta`); tampilan WIB/WITA/WIT; semua waktu disimpan sebagai Unix detik UTC. |
-| NFR-I18N-03 | DST tidak relevan di Indonesia tetapi kode WAJIB benar untuk zona ber-DST (uji dengan zona lain). |
-
-### 9.8 Portabilitas
-
-| ID | Requirement |
-|---|---|
-| NFR-PORT-01 | Satu binary statis (CGO nonaktif; SQLite pure-Go `modernc.org/sqlite`); image Docker multi-arch (amd64, arm64). |
-| NFR-PORT-02 | Dapat berjalan tanpa Docker (binary + `.env` + systemd contoh). |
+Criterion: ≤ 30 minutes for a non-developer user (metric §3.3).
 
 ---
 
-## 10. Arsitektur
+## 9. Non-functional requirements
 
-### 10.1 Gaya
+### 9.1 Security (NFR-SEC)
 
-Heksagonal (ports & adapters) dengan inti **stdlib-first**. Alasan dan konsekuensinya dicatat di ADR 0002;
-keputusan "inti Go, n8n opsional" di ADR 0003.
+| ID | Requirement |
+|---|---|
+| NFR-SEC-01 | All secrets at rest are encrypted with AES-256-GCM; the secret name is used as AAD so blobs cannot be moved between names. The 32-byte key comes from `HEED_ENCRYPTION_KEY` (base64) and is never stored in the DB. |
+| NFR-SEC-02 | A unique nonce per encryption; decryption failures reveal no detail (no oracle). |
+| NFR-SEC-03 | No secrets in logs, error messages, Discord embeds, or stack traces. There MUST be tests that *fuzz* the main error paths and verify no token or URL leaks (for example `withoutURL`). |
+| NFR-SEC-04 | The container runs as non-root on a distroless image with a read-only filesystem, `cap_drop: ALL`, `no-new-privileges`, and a named data volume. |
+| NFR-SEC-05 | Minimal network surface: egress only to Discord, Brone (host allowlist), Google (when enabled), and the LLM (when enabled). No inbound ports by default. |
+| NFR-SEC-06 | Content from external sources (titles, descriptions) MUST be sanitized before display: length limits, mass mentions removed, dangerous markdown neutralized; `AllowedMentions` MUST be restricted to the owner only. |
+| NFR-SEC-07 | Dependencies MUST be scanned (govulncheck and automated updates in CI); versions are pinned through `go.sum`; releases are signed and ship with an SBOM (M8). |
+| NFR-SEC-08 | Confirmation of sensitive actions MUST be validated server-side (user ID + intent token), not merely by relying on the button. |
+
+### 9.2 Privacy (NFR-PRIV)
+
+| ID | Requirement |
+|---|---|
+| NFR-PRIV-01 | Data stays on the user's machine; no telemetry, analytics, or "phone home" calls. |
+| NFR-PRIV-02 | Data minimization: store only what is required (title, deadline, link, status). Email bodies and course materials are not stored permanently. |
+| NFR-PRIV-03 | Users can delete all their data (`heed purge` or deleting the volume) and export it (`heed export`). |
+| NFR-PRIV-04 | When `/ask` uses a hosted LLM, the documentation MUST explain what data is sent to the third party, and context MUST be minimized. |
+
+### 9.3 Reliability (NFR-REL)
+
+| ID | Requirement |
+|---|---|
+| NFR-REL-01 | Reminders are *at-least-once with deduplication*: send failures never lose a reminder; deduplication prevents duplicates (UNIQUE on the sent history). |
+| NFR-REL-02 | Every scheduled job MUST recover from panics and errors without stopping the process; errors are logged and counted. |
+| NFR-REL-03 | Sync must not corrupt data on partial failure (atomic transactions). |
+| NFR-REL-04 | Restarting at any time is safe: no important state lives only in memory. |
+| NFR-REL-05 | External dependencies fail in isolation: Brone being down does not kill the bot; Discord being down does not delete reminders. |
+| NFR-REL-06 | Exponential backoff with jitter for network retries; honor `Retry-After`. |
+
+### 9.4 Performance and resources (NFR-PERF)
+
+| ID | Requirement |
+|---|---|
+| NFR-PERF-01 | Runs comfortably on a 512 MiB / 1 vCPU VPS or a Raspberry Pi; idle memory < 100 MiB. |
+| NFR-PERF-02 | A single SQLite connection (WAL mode) is sufficient; primary queries are indexed for a scale of ≤ 10,000 items. |
+| NFR-PERF-03 | Local slash commands respond with p95 < 1 second; every interaction is acknowledged in < 3 seconds. |
+| NFR-PERF-04 | Minimum sync interval of 5 minutes to respect Brone; no parallel calls to the same source. |
+
+### 9.5 Operability and observability (NFR-OPS)
+
+| ID | Requirement |
+|---|---|
+| NFR-OPS-01 | Structured logs with correlation fields (`run_id`, `source`, `item_id`) and durations. |
+| NFR-OPS-02 | `/status` and `heed doctor` provide actionable diagnoses (what is wrong and what to do). |
+| NFR-OPS-03 | Optional Prometheus metrics (disabled by default) SHOULD be available for users who want them. |
+| NFR-OPS-04 | Upgrades: swap the image or tag, automatic migrations, automatic backup before migration; versions follow SemVer and a `CHANGELOG`. |
+
+### 9.6 Maintainability (NFR-MAINT)
+
+| ID | Requirement |
+|---|---|
+| NFR-MAINT-01 | The hexagonal architecture is enforced: core packages do not import adapters; third-party dependencies appear only in `internal/adapters/*` and `internal/store/*` (enforced by an import test or linter). |
+| NFR-MAINT-02 | Standard library first: new dependencies require written justification (an ADR or PR note). |
+| NFR-MAINT-03 | Every significant architectural decision is recorded as a numbered ADR. |
+| NFR-MAINT-04 | `gofmt`, `go vet`, and `staticcheck`/`golangci-lint` are clean; test coverage of core packages ≥ 85%. |
+
+### 9.7 Localization (NFR-I18N)
+
+| ID | Requirement |
+|---|---|
+| NFR-I18N-01 | User-facing text is in Indonesian, centralized in a single presentation package so it is easy to replace or add languages (English post-1.0). |
+| NFR-I18N-02 | The user's time zone is configurable (default `Asia/Jakarta`); display as WIB/WITA/WIT; all times are stored as Unix seconds UTC. |
+| NFR-I18N-03 | DST is irrelevant in Indonesia, but the code MUST be correct for DST zones (tested with other zones). |
+
+### 9.8 Portability
+
+| ID | Requirement |
+|---|---|
+| NFR-PORT-01 | A single static binary (CGO disabled; pure-Go SQLite `modernc.org/sqlite`); multi-arch Docker image (amd64, arm64). |
+| NFR-PORT-02 | Can run without Docker (binary + `.env` + example systemd unit). |
+
+---
+
+## 10. Architecture
+
+### 10.1 Style
+
+Hexagonal (ports and adapters) with a **standard-library-first** core. The rationale and
+consequences are recorded in ADR 0002; the "Go core, optional n8n" decision is in ADR 0003.
 
 ```
                     ┌──────────────────────────── cmd/heed ────────────────────────────┐
@@ -582,347 +589,355 @@ keputusan "inti Go, n8n opsional" di ADR 0003.
         │                                    internal/app                                   │
         │   Syncer · Reminders · Tasks · Health · (Brief, Settings, Calendar, Attendance…)  │
         └───────┬───────────────────────────┬──────────────────────────────┬────────────────┘
-                │ memakai                   │ memakai                      │ memakai
+                │ uses                      │ uses                         │ uses
         ┌───────▼────────┐          ┌───────▼────────┐            ┌────────▼────────┐
         │ internal/domain│          │internal/reminder│           │ internal/present │
-        │ Item, Status   │          │ Evaluate (murni)│           │ teks ID, kartu   │
+        │ Item, Status   │          │ Evaluate (pure) │           │ ID text, cards   │
         └────────────────┘          └────────────────┘            └──────────────────┘
-                │ didefinisikan oleh
+                │ defined by
         ┌───────▼────────────────────────────────────────────────────────────────────────────┐
         │                                 internal/ports                                      │
         │  Source · ItemRepository · ReminderLog · Notifier · secrets.Store · (Calendar, …)   │
         └───────▲──────────────────▲───────────────────▲──────────────────▲───────────────────┘
-                │ implementasi     │                   │                  │
+                │ implemented by   │                   │                  │
         ┌───────┴──────┐   ┌───────┴───────┐   ┌───────┴───────┐   ┌──────┴───────────┐
         │ adapters/    │   │ store/sqlite  │   │ source/brone  │   │ adapters/google, │
         │ discord      │   │ store/memory  │   │ (iCal, Moodle │   │ siam, llm, http  │
-        │ (discordgo)  │   │               │   │  WS)          │   │ (pasca-M3)       │
+        │ (discordgo)  │   │               │   │  WS)          │   │ (post-M3)        │
         └──────────────┘   └───────────────┘   └───────────────┘   └──────────────────┘
 ```
 
-### 10.2 Tata letak paket (target)
+### 10.2 Package layout (target)
 
 ```
 cmd/heed/                 main, serve, ctl (secret/keygen/sync/doctor/backup/export), runtime (composition root)
-internal/domain/          Item, Status, error domain
+internal/domain/          Item, Status, domain errors
 internal/clock/           Clock, Real, Fake
-internal/reminder/        Policy, Decision, Evaluate  (murni)
-internal/ports/           antarmuka lintas-lapisan
-internal/app/             use case: Sync, Tasks, Reminders, Health, Brief, Settings, Calendar, Attendance
-internal/config/          parsing & validasi env
+internal/reminder/        Policy, Decision, Evaluate  (pure)
+internal/ports/           cross-layer interfaces
+internal/app/             use cases: Sync, Tasks, Reminders, Health, Brief, Settings, Calendar, Attendance
+internal/config/          environment parsing and validation
 internal/secrets/         Box (AES-GCM), Vault, Store
-internal/ical/            parser RFC 5545 (subset)
-internal/source/brone/    sumber Brone (iCal; Moodle WS opsional)
-internal/scheduler/       Every(...) dengan pemulihan
-internal/present/         format teks/kartu Indonesia
-internal/store/memory/    implementasi uji
-internal/store/sqlite/    implementasi produksi + migrations/
-internal/adapters/discord/  bot, guard, komponen, perintah
-internal/adapters/google/   OAuth + Calendar (+ Gmail kelak)          [M4+]
-internal/adapters/siam/     adapter presensi/jadwal                   [M7, bersyarat]
-internal/llm/               port + adapter penyedia LLM               [M9]
-internal/agent/, agent/tools/  orkestrasi agen + registry tool        [M9]
-internal/api/               HTTP/webhook opsional                     [M9]
-docs/                       architecture, adr/, first-run, PRD (dokumen ini)
+internal/ical/            RFC 5545 parser (subset)
+internal/source/brone/    Brone source (iCal; optional Moodle WS)
+internal/scheduler/       Every(...) with recovery
+internal/present/         Indonesian text and card formatting
+internal/store/memory/    test implementation
+internal/store/sqlite/    production implementation + migrations/
+internal/adapters/discord/  bot, guard, components, commands
+internal/adapters/google/   OAuth + Calendar (+ Gmail later)          [M4+]
+internal/adapters/siam/     attendance and schedule adapter           [M7, conditional]
+internal/llm/               port + LLM provider adapters              [M9]
+internal/agent/, agent/tools/  agent orchestration + tool registry    [M9]
+internal/api/               optional HTTP/webhook                     [M9]
+docs/                       architecture, adr/, first-run, PRD (this document)
 ```
 
-### 10.3 Port utama
+### 10.3 Primary ports
 
-| Port | Tanggung jawab | Implementasi |
+| Port | Responsibility | Implementation |
 |---|---|---|
-| `Source` | Mengambil snapshot item dari sistem eksternal (`Fetch(ctx) (items, err)`) | `source/brone`, kelak `google` (event), `personal` |
-| `ItemRepository` | Baca item; terapkan `ChangeSet` atomik; ubah status/snooze | `store/sqlite`, `store/memory` |
-| `ReminderLog` | `SentForActive`, `MarkSent`, `Unmark` | idem |
-| `Notifier` | Mengirim pengingat/pesan ke pengguna | `adapters/discord` |
-| `secrets.Store` | `GetSecret/PutSecret/DeleteSecret/ListSecrets` | idem |
-| `Calendar` (baru) | List/Create/Update/Delete/Invite/RSVP | `adapters/google` |
-| `Attendance` (baru) | `Schedule`, `DetectOpen`, `Submit` (sesuai Tingkat A/B/C) | `adapters/siam` |
-| `LLM` (baru) | Chat/tool-calling | `llm/*` |
+| `Source` | Fetch a snapshot of items from an external system (`Fetch(ctx) (items, err)`) | `source/brone`, later `google` (events), `personal` |
+| `ItemRepository` | Read items; apply an atomic `ChangeSet`; change status and snooze | `store/sqlite`, `store/memory` |
+| `ReminderLog` | `SentForActive`, `MarkSent`, `Unmark` | Same |
+| `Notifier` | Send reminders and messages to the user | `adapters/discord` |
+| `secrets.Store` | `GetSecret/PutSecret/DeleteSecret/ListSecrets` | Same |
+| `Calendar` (new) | List/Create/Update/Delete/Invite/RSVP | `adapters/google` |
+| `Attendance` (new) | `Schedule`, `DetectOpen`, `Submit` (per Tier A/B/C) | `adapters/siam` |
+| `LLM` (new) | Chat and tool calling | `llm/*` |
 
-### 10.4 Alur data utama
+### 10.4 Primary data flows
 
-**Sinkron → pengingat → aksi:**
+**Sync → reminder → action:**
 
 ```
-Scheduler ──tick──▶ Syncer.Run ──▶ Source.Fetch ──▶ planSync(murni) ──▶ Repo.Apply(ChangeSet)
-Scheduler ──tick──▶ Reminders.Tick ──▶ Repo.ListActive + Log.SentForActive ──▶ Evaluate(murni)
-        ──▶ untuk tiap Decision: Log.MarkSent ──▶ Notifier.Send ──(gagal)──▶ Log.Unmark
-Discord ──tombol──▶ guard.Authorized ──▶ Tasks.Complete/Snooze/Dismiss ──▶ edit pesan
+Scheduler ──tick──▶ Syncer.Run ──▶ Source.Fetch ──▶ planSync(pure) ──▶ Repo.Apply(ChangeSet)
+Scheduler ──tick──▶ Reminders.Tick ──▶ Repo.ListActive + Log.SentForActive ──▶ Evaluate(pure)
+        ──▶ for each Decision: Log.MarkSent ──▶ Notifier.Send ──(failure)──▶ Log.Unmark
+Discord ──button──▶ guard.Authorized ──▶ Tasks.Complete/Snooze/Dismiss ──▶ edit message
 ```
 
-### 10.5 Teknologi
+### 10.5 Technology
 
-| Aspek | Pilihan | Alasan |
+| Aspect | Choice | Rationale |
 |---|---|---|
-| Bahasa | Go ≥ 1.24 | Preferensi pemilik, binary statis, konkurensi sederhana |
-| Discord | `github.com/bwmarrin/discordgo` (hanya di adapter) | Matang, slash command + komponen |
-| DB | SQLite via `modernc.org/sqlite` (pure Go), WAL, 1 koneksi | Tanpa CGO, satu file, cukup untuk skala satu orang |
-| Enkripsi | stdlib `crypto/aes` + GCM | Tanpa dependensi |
-| iCal | parser sendiri (subset) | Dependensi nol, perilaku terkendali |
-| Container | multi-stage → distroless nonroot | Permukaan serangan kecil |
-| CI | GitHub Actions: tidy-check, gofmt, vet, `test -race`, integrasi, build Docker | |
-| Low-code | n8n **opsional**, hanya lewat API/webhook (M9) | n8n berlisensi *fair-code* (bukan OSI) dan tidak punya trigger Discord native yang andal |
+| Language | Go ≥ 1.26 | Owner preference, static binary, simple concurrency; minimum set by `modernc.org/sqlite` |
+| Discord | `github.com/bwmarrin/discordgo` (adapter only) | Mature, slash commands + components |
+| DB | SQLite via `modernc.org/sqlite` (pure Go), WAL, 1 connection | No CGO, single file, sufficient for single-person scale |
+| Encryption | Standard library `crypto/aes` + GCM | No dependency |
+| iCal | In-house parser (subset) | Zero dependencies, controlled behavior |
+| Container | Multi-stage → distroless nonroot | Small attack surface |
+| CI | GitHub Actions: tidy check, gofmt, vet, `test -race`, integration, Docker build | |
+| Low-code | n8n **optional**, only through API/webhook (M9) | n8n uses a *fair-code* license (not OSI) and has no reliable native Discord trigger |
 
-### 10.6 Keputusan arsitektur (ADR) yang sudah ada
+### 10.6 Existing architecture decisions (ADRs)
 
-| ADR | Judul |
+| ADR | Title |
 |---|---|
-| 0001 | Satu instance per orang (single-tenant) |
-| 0002 | Heksagonal dan stdlib-first |
-| 0003 | Inti Go, n8n opsional |
-| 0004 | Semantik pengingat |
-| 0005 | Rahasia dan kredensial |
+| 0001 | One instance per person (single-tenant) |
+| 0002 | Hexagonal and standard library first |
+| 0003 | Go core, optional n8n |
+| 0004 | Reminder semantics |
+| 0005 | Secrets and credentials |
 
-ADR yang perlu ditulis: 0006 sumber presensi/SIAM (hasil Spike), 0007 model Google OAuth headless,
-0008 kebijakan sinkron untuk item yang diubah pengguna, 0009 tata kelola agen/tool tier, 0010 lisensi.
+ADRs to be written: 0006 attendance source/SIAM (spike results), 0007 headless Google OAuth model,
+0008 sync policy for user-modified items, 0009 agent governance and tool tiers, 0010 license.
 
 ---
 
-## 11. Model data
+## 11. Data model
 
-### 11.1 Yang sudah ada (migrasi 0001)
+### 11.1 Existing (migration 0001)
 
-| Tabel | Kolom penting | Constraint |
+| Table | Key columns | Constraints |
 |---|---|---|
 | `items` | `id`, `source`, `external_id`, `title`, `course`, `url`, `description`, `due_at`, `status`, `snoozed_until`, `first_seen_at`, `updated_at` | `UNIQUE(source, external_id)`, `CHECK(status IN ('open','done','dismissed','removed'))` |
-| `reminders_sent` | `item_id`, `offset`, `sent_at`, … | FK → `items` `ON DELETE CASCADE`, unik per (item, offset) |
-| `secrets` | `name`, `blob` | nama divalidasi (`ValidName`) |
+| `reminders_sent` | `item_id`, `offset`, `sent_at`, … | FK → `items` `ON DELETE CASCADE`, unique per (item, offset) |
+| `secrets` | `name`, `blob` | Name validated (`ValidName`) |
 
-Semua timestamp berupa **Unix detik (UTC)**.
+All timestamps are **Unix seconds (UTC)**.
 
-### 11.2 Rencana tambahan (final di file migrasi)
+### 11.2 Planned additions (finalized in migration files)
 
-| Tabel | Tujuan | Milestone |
+| Table | Purpose | Milestone |
 |---|---|---|
-| `settings` | pasangan kunci/nilai pengaturan pengguna | M3 |
-| `sync_runs` | riwayat sinkron (sumber, hasil, hitung, durasi, kode error) | M3 |
-| `outbox`/`notification_log` | (opsional) penelusuran pesan terkirim dan pesan brief per hari | M3 |
-| `calendar_accounts` | akun Google terhubung (referensi ke rahasia, scope, status) | M4 |
-| `calendar_aliases` | alias → ID kalender, `accessRole`, warna | M5 |
-| `event_links` | pemetaan `Item` ↔ ID event Google, `etag`, `syncToken` | M5 |
-| `contacts` | alias kontak → surel | M6 |
-| `attendance_audit` | audit upaya presensi | M7 (bersyarat) |
-| `agent_audit` | audit pemanggilan tool agen | M9 |
+| `settings` | Key/value user settings | M3 |
+| `sync_runs` | Sync history (source, result, counts, duration, error code) | M3 |
+| `outbox`/`notification_log` | (Optional) tracing of sent messages and daily brief messages | M3 |
+| `calendar_accounts` | Connected Google accounts (secret reference, scope, status) | M4 |
+| `calendar_aliases` | Alias → calendar ID, `accessRole`, color | M5 |
+| `event_links` | `Item` ↔ Google event ID mapping, `etag`, `syncToken` | M5 |
+| `contacts` | Contact alias → email | M6 |
+| `attendance_audit` | Attendance attempt audit | M7 (conditional) |
+| `agent_audit` | Agent tool call audit | M9 |
 
-**Aturan migrasi.** Forward-only; satu file per perubahan; tiap migrasi diuji pada DB berisi data nyata
-(fixture) di tes integrasi; cadangan otomatis sebelum menerapkan migrasi.
+**Migration rules.** Forward-only; one file per change; every migration tested against a DB
+containing realistic data (fixtures) in integration tests; automatic backup before applying a migration.
 
 ---
 
-## 12. Konfigurasi, rahasia, dan deployment
+## 12. Configuration, secrets, and deployment
 
-### 12.1 Konfigurasi (environment)
+### 12.1 Configuration (environment)
 
-Prefix berubah dari `UBOT_` menjadi `HEED_` (MIG-1). Daftar lengkap ada di Lampiran A. Prinsip:
-env hanya untuk bootstrap dan hal yang jarang berubah; pengaturan yang sering diubah pengguna ada di DB (`/pengaturan`).
+The prefix changes from `UBOT_` to `HEED_` (MIG-1). The full list is in Appendix A. Principle: the
+environment is only for bootstrap and rarely changed values; settings users change often live in
+the DB (`/pengaturan`).
 
-### 12.2 Rahasia
+### 12.2 Secrets
 
-| Nama rahasia | Isi | Cara set | Milestone |
+| Secret name | Contents | How to set | Milestone |
 |---|---|---|---|
-| `brone_ical_url` | URL ekspor kalender Brone (membawa token) | `heed secret set brone_ical_url` | M2 ✅ |
-| `google_oauth_client` | client ID/secret milik pengguna | `heed secret set …` | M4 |
-| `google_refresh_token` | refresh token | otomatis setelah otorisasi | M4 |
-| `moodle_ws_token` | token web service Moodle | CLI | M7 (opsional) |
-| `siam_credentials` | **opsional**, hanya jika Tingkat B/C disetujui | CLI + peringatan | M7 (bersyarat) |
-| `llm_api_key` | kunci penyedia LLM | CLI | M9 |
+| `brone_ical_url` | Brone calendar export URL (carries a token) | `heed secret set brone_ical_url` | M2 ✅ |
+| `google_oauth_client` | User-owned client ID and secret | `heed secret set …` | M4 |
+| `google_refresh_token` | Refresh token | Automatic after authorization | M4 |
+| `moodle_ws_token` | Moodle web service token | CLI | M7 (optional) |
+| `siam_credentials` | **Optional**, only if Tier B/C is approved | CLI + warning | M7 (conditional) |
+| `llm_api_key` | LLM provider key | CLI | M9 |
 
-Kunci enkripsi (`HEED_ENCRYPTION_KEY`) **tidak** ada di DB. Kehilangan kunci = semua rahasia tidak dapat dipulihkan;
-dokumentasi WAJIB menekankan cadangan kunci terpisah dari cadangan DB.
+The encryption key (`HEED_ENCRYPTION_KEY`) is **not** in the DB. Losing the key means every secret
+is unrecoverable; the documentation MUST stress backing up the key separately from the DB backup.
 
 ### 12.3 Deployment
 
-- **Utama:** `docker compose up -d` dengan image distroless, filesystem read-only, volume bernama.
-- **Tanpa Docker:** binary + `.env` + unit systemd contoh.
-- **Dua instance di satu server (kasus pemilik repo):** dua direktori/`env` terpisah dan dua proyek Compose
-  (`docker compose -p heed-a …`, `-p heed-b …`), masing-masing dengan bot Discord, channel, volume, dan kunci sendiri.
+- **Primary:** `docker compose up -d` with a distroless image, read-only filesystem, and named volume.
+- **Without Docker:** binary + `.env` + example systemd unit.
+- **Two instances on one server (the repository owner's case):** two separate directories/`env`
+  files and two Compose projects (`docker compose -p heed-a …`, `-p heed-b …`), each with its own
+  Discord bot, channel, volume, and key.
 
 ```yaml
-# Contoh ringkas: dua instance, terisolasi total
-# heed-a/.env  → bot A, channel A, kunci A     (volume: heed-a_data)
-# heed-b/.env  → bot B, channel B, kunci B     (volume: heed-b_data)
-# Jalankan:  (cd heed-a && docker compose -p heed-a up -d)
-#            (cd heed-b && docker compose -p heed-b up -d)
+# Short example: two fully isolated instances
+# heed-a/.env  → bot A, channel A, key A     (volume: heed-a_data)
+# heed-b/.env  → bot B, channel B, key B     (volume: heed-b_data)
+# Run:  (cd heed-a && docker compose -p heed-a up -d)
+#       (cd heed-b && docker compose -p heed-b up -d)
 ```
 
-- **Pembaruan:** `docker compose pull && docker compose up -d`; migrasi otomatis dengan cadangan.
-- **Cadangan:** `heed backup` + salinan kunci terpisah; pulihkan dengan mengganti file DB saat bot berhenti.
+- **Upgrades:** `docker compose pull && docker compose up -d`; automatic migrations with backup.
+- **Backups:** `heed backup` + a separate copy of the key; restore by replacing the DB file while the bot is stopped.
 
 ---
 
-## 13. Keamanan dan privasi
+## 13. Security and privacy
 
-### 13.1 Aset dan batas kepercayaan
+### 13.1 Assets and trust boundaries
 
-Aset: token bot Discord, URL iCal Brone (token), refresh token Google, (opsional) kredensial SIAM/Moodle,
-database tugas/jadwal, kunci enkripsi. Batas kepercayaan: server pengguna ↔ Discord/Brone/Google/LLM; pengguna ↔ anggota lain di server Discord.
+Assets: Discord bot token, Brone iCal URL (token), Google refresh token, (optional) SIAM/Moodle
+credentials, the assignment and schedule database, and the encryption key. Trust boundaries: the
+user's server ↔ Discord/Brone/Google/LLM; the user ↔ other members of the Discord server.
 
-### 13.2 Model ancaman (ringkas)
+### 13.2 Threat model (summary)
 
-| # | Ancaman | Dampak | Mitigasi |
+| # | Threat | Impact | Mitigation |
 |---|---|---|---|
-| T1 | Token bot Discord bocor | Pihak lain mengendalikan bot | Env hanya di server; `.gitignore`/secret scanning; panduan rotasi; guard channel+user tetap membatasi aksi |
-| T2 | URL iCal Brone bocor | Pembaca tugas | Disimpan terenkripsi; dibuang dari error/log; dapat dirotasi di Brone dengan "reset token"; hanya baca |
-| T3 | Database dicuri | Metadata tugas bocor; rahasia terenkripsi | AES-GCM; kunci terpisah dari DB; izin file ketat |
-| T4 | Kunci enkripsi bocor + DB bocor | Semua rahasia terbuka | Kunci tidak di volume yang sama dengan cadangan; panduan rotasi (`heed secret rekey`, Could) |
-| T5 | Anggota lain di server Discord menekan tombol/perintah | Aksi tak sah | `Authorized(cfg, channelID, userID)`; validasi di server; channel privat |
-| T6 | Konten Brone/surel berisi mention massal atau markdown jahat | Spam/penyesatan | Sanitasi + `AllowedMentions` terbatas (NFR-SEC-06) |
-| T7 | Prompt injection lewat judul tugas/surel (M9) | Agen melakukan aksi tak diinginkan | Tool tier, konfirmasi manusia, konten sebagai data, tool presensi terlarang (FR-AGT-02/03) |
-| T8 | Penyalahgunaan presensi (oleh pengguna atau pihak ketiga yang menguasai bot) | Pelanggaran akademik | Konfirmasi per sesi, tanpa otomatis, audit, tidak terpapar ke agen, kredensial SIAM opt-in |
-| T9 | SSRF lewat URL sumber yang dapat dikonfigurasi | Akses jaringan internal | https-only, allowlist host default, tolak alamat privat/loopback pada resolusi |
-| T10 | Rantai pasok dependensi | Kode berbahaya | `go.sum`, govulncheck, pembaruan terkontrol, SBOM, image minimal |
-| T11 | Penguncian akun SIAM karena login berulang | Pengguna terkunci | Berhenti setelah N gagal (FR-SIAM-09), tanpa retry agresif |
-| T12 | Redirect berbahaya/ukuran respons besar dari sumber | DoS/kebocoran | Batas 5 MiB, batas redirect, timeout, tipe konten diperiksa |
+| T1 | Discord bot token leaked | Another party controls the bot | Environment only on the server; `.gitignore`/secret scanning; rotation guide; channel + user guard still limits actions |
+| T2 | Brone iCal URL leaked | Assignments readable | Stored encrypted; stripped from errors and logs; rotatable in Brone via "reset token"; read only |
+| T3 | Database stolen | Assignment metadata leaked; secrets encrypted | AES-GCM; key separate from the DB; strict file permissions |
+| T4 | Encryption key + DB leaked | All secrets exposed | Key not on the same volume as backups; rotation guide (`heed secret rekey`, Could) |
+| T5 | Other Discord server members press buttons or run commands | Unauthorized actions | `Authorized(cfg, channelID, userID)`; server-side validation; private channel |
+| T6 | Brone or email content contains mass mentions or malicious markdown | Spam or deception | Sanitization + restricted `AllowedMentions` (NFR-SEC-06) |
+| T7 | Prompt injection through assignment titles or email (M9) | Agent performs unwanted actions | Tool tiers, human confirmation, content as data, attendance tool forbidden (FR-AGT-02/03) |
+| T8 | Attendance abuse (by the user or a third party controlling the bot) | Academic misconduct | Per-session confirmation, no automation, audit, not exposed to the agent, SIAM credentials opt-in |
+| T9 | SSRF through a configurable source URL | Internal network access | https only, default host allowlist, reject private/loopback addresses on resolution |
+| T10 | Dependency supply chain | Malicious code | `go.sum`, govulncheck, controlled updates, SBOM, minimal image |
+| T11 | SIAM account lockout from repeated logins | User locked out | Stop after N failures (FR-SIAM-09), no aggressive retries |
+| T12 | Malicious redirects or large responses from a source | DoS or leakage | 5 MiB limit, redirect limit, timeout, content type checked |
 
-### 13.3 Praktik pengembangan aman
+### 13.3 Secure development practices
 
-Review wajib untuk setiap kode yang menyentuh rahasia/jaringan; test "no-leak"; tidak ada `fmt.Println` rahasia; error dibungkus tanpa menyertakan URL/token;
-pemindaian rahasia di CI; kebijakan pelaporan kerentanan (`SECURITY.md`) sebelum rilis publik.
+Mandatory review for any code touching secrets or the network; "no-leak" tests; no `fmt.Println`
+of secrets; errors wrapped without URLs or tokens; secret scanning in CI; a vulnerability reporting
+policy (`SECURITY.md`) before public release.
 
 ---
 
-## 14. Strategi pengujian dan kualitas
+## 14. Testing and quality strategy
 
-| Lapisan | Pendekatan | Alat |
+| Layer | Approach | Tools |
 |---|---|---|
-| Unit murni | Tabel test untuk `reminder`, `planSync`, `present`, `config`, `ical`, `secrets`; `Clock` palsu | `go test -race` |
-| Properti/fuzz | Parser iCal, parser durasi/offset/jam tenang, parser tanggal `/todo` | `go test -fuzz` |
-| Use case | `app` dengan store memori + Notifier palsu; skenario multi-langkah (sinkron → pengingat → snooze → ubah tenggat) | `go test` |
-| Kontrak adapter | Test kontrak bersama untuk `ItemRepository`/`ReminderLog` yang dijalankan terhadap `memory` **dan** `sqlite` | build tag `integration` |
-| Adapter Discord | Test guard/komponen; uji pada server Discord sungguhan (staging) sebelum rilis | manual terpandu + checklist |
-| Sumber Brone | Fixture ekspor nyata (dianonimkan) dan `httptest` untuk gagal/redirect/ukuran | `go test` |
-| Mutasi | Verifikasi test benar-benar menangkap regresi pada aturan pengingat (mis. rollback konteks) | manual/`go-mutesting` |
-| Keamanan | Test no-leak, test guard, govulncheck, secret scanning | CI |
-| Penerimaan (E2E) | Skrip checklist `docs/first-run.md` pada instance staging | manual terpandu |
-| Performa | Benchmark `Evaluate` dengan 10.000 item; ukur memori idle | `go test -bench` |
+| Pure units | Table tests for `reminder`, `planSync`, `present`, `config`, `ical`, `secrets`; fake `Clock` | `go test -race` |
+| Property/fuzz | iCal parser, duration/offset/quiet-hours parsers, `/todo` date parser | `go test -fuzz` |
+| Use cases | `app` with the memory store + fake Notifier; multi-step scenarios (sync → reminder → snooze → deadline change) | `go test` |
+| Adapter contracts | Shared contract tests for `ItemRepository`/`ReminderLog` run against both `memory` **and** `sqlite` | `integration` build tag |
+| Discord adapter | Guard and component tests; testing on a real (staging) Discord server before release | Guided manual + checklist |
+| Brone source | Real (anonymized) export fixtures and `httptest` for failures, redirects, and size | `go test` |
+| Mutation | Verify tests actually catch regressions in reminder rules (for example context rollback) | Manual/`go-mutesting` |
+| Security | No-leak tests, guard tests, govulncheck, secret scanning | CI |
+| Acceptance (E2E) | `docs/first-run.md` checklist script on a staging instance | Guided manual |
+| Performance | Benchmark `Evaluate` with 10,000 items; measure idle memory | `go test -bench` |
 
-**Definition of Done** setiap fitur: requirement ber-ID terpetakan ke test; `make check` hijau; dokumentasi dan (bila perlu) ADR diperbarui;
-tidak ada rahasia di log (test); diuji pada instance nyata untuk adapter eksternal; changelog diperbarui.
+**Definition of Done** for every feature: requirements with IDs mapped to tests; `make check` green;
+documentation and (when needed) an ADR updated; no secrets in logs (tested); tested on a real
+instance for external adapters; changelog updated.
 
-**Catatan jujur baseline:** adapter Discord, SQLite, dan alur Docker belum pernah dijalankan di lingkungan nyata; M0 mewajibkan itu sebelum menambah fitur.
+**Honest baseline note:** the Discord adapter, SQLite, and Docker flow have never been run in a real
+environment; M0 requires that before adding features.
 
 ---
 
-## 15. Roadmap dan kriteria selesai
+## 15. Roadmap and exit criteria
 
-| Milestone | Isi | Kriteria selesai (exit criteria) |
+| Milestone | Scope | Exit criteria |
 |---|---|---|
-| **M0 — Validasi & penamaan** *(baru, wajib dahulu)* | Ganti nama ke Heed (MIG-1..3); `make tidy && make check && make integration`; jalankan `docs/first-run.md` di server Discord nyata; validasi ekspor Brone nyata (suffix judul seperti "is due", `Course` dari `CATEGORIES`, zona waktu); keputusan lisensi (D-1) | Semua test hijau termasuk integrasi; instance nyata mengirim pengingat nyata; temuan format Brone terdokumentasi dan parser disesuaikan; `LICENSE` ada |
-| **M1 — Kerangka** ✅ | Config, SQLite, bot Discord, guard, Docker, CI | (baseline) |
-| **M2 — Brone + pengingat** ✅ | iCal, mesin pengingat, tombol | (baseline; divalidasi di M0) |
-| **M3 — Brief & pengaturan** | Brief pagi, `/pengaturan`, `/sinkron`, `/brief`, `/bantuan`, `sync_runs`, peringatan kegagalan sinkron (FR-OPS-01), deteksi perubahan tenggat (FR-BRONE-08). `/todo` (S) boleh dikerjakan setelah M3 | US-05, US-06, US-12 lulus; pengaturan DB menimpa env; ADR 0008 selesai |
-| **M4 — Calendar: auth + baca + tambah** | OAuth headless, `/kalender daftar`, `/kalender tambah` dengan konfirmasi | Event dibuat dari Discord tampil di Google; token bertahan > 7 hari (consent Production) |
-| **M5 — Calendar: edit/hapus, multi-kalender, sinkron** | CRUD penuh, alias, `accessRole`, sinkron inkremental, pengingat event | Event berulang ditangani; kalender read-only ditolak dengan jelas |
-| **M6 — Undangan & RSVP** | Kontak beralias, undangan, RSVP, dua model berbagi | Alur undang→terima→status tampil end-to-end |
-| **M7 — Moodle token & SIAM** *(bersyarat)* | Spike S-1/S-2/S-3 → keputusan; Tingkat A pasti; B/C hanya jika disetujui; `/jadwal` | ADR 0006 selesai; invarian FR-SIAM-03/04 terbukti oleh test; fitur dimatikan secara default |
-| **M8 — Hardening & rilis 1.0** | `doctor`, `backup`, `healthcheck`, allowlist host, SBOM/penandatanganan, multi-arch, dokumentasi lengkap, `SECURITY.md`, `CHANGELOG`, audit keamanan sendiri | Semua NFR terpenuhi atau pengecualian tercatat; 3 pengguna non-pengembang berhasil memasang ≤ 30 menit |
-| **M9 — API, `/ask`, MCP** | Webhook/API lokal, port LLM, agen dengan tool tier, MCP opsional | FR-AGT-01..04 lulus; uji injeksi prompt; tool ubah wajib konfirmasi |
-| **M10 — Gmail & pasca-1.0** | Gmail baca-saja berbasis aturan; backlog §7.12 | Sesuai §7.10 |
+| **M0 — Validation and naming** *(new, first)* | Rename to Heed (MIG-1..3); `make tidy && make check && make integration`; run `docs/first-run.md` on a real Discord server; validate a real Brone export (title suffixes such as "is due", `Course` from `CATEGORIES`, time zone); license decision (D-1) | All tests green including integration; a real instance sends real reminders; Brone format findings documented and the parser adjusted; `LICENSE` present |
+| **M1 — Foundation** ✅ | Config, SQLite, Discord bot, guard, Docker, CI | (baseline) |
+| **M2 — Brone + reminders** ✅ | iCal, reminder engine, buttons | (baseline; validated in M0) |
+| **M3 — Brief and settings** | Morning brief, `/pengaturan`, `/sinkron`, `/brief`, `/bantuan`, `sync_runs`, sync failure alerts (FR-OPS-01), deadline change detection (FR-BRONE-08). `/todo` (S) may follow M3 | US-05, US-06, US-12 pass; DB settings override the environment; ADR 0008 complete |
+| **M4 — Calendar: auth + read + create** | Headless OAuth, `/kalender daftar`, `/kalender tambah` with confirmation | Events created from Discord appear in Google; token survives > 7 days (Production consent) |
+| **M5 — Calendar: edit/delete, multiple calendars, sync** | Full CRUD, aliases, `accessRole`, incremental sync, event reminders | Recurring events handled; read-only calendars rejected clearly |
+| **M6 — Invitations and RSVP** | Aliased contacts, invitations, RSVP, two sharing models | Invite → accept → status shown end to end |
+| **M7 — Moodle token and SIAM** *(conditional)* | Spikes S-1/S-2/S-3 → decision; Tier A guaranteed; B/C only if approved; `/jadwal` | ADR 0006 complete; invariants FR-SIAM-03/04 proven by tests; features disabled by default |
+| **M8 — Hardening and 1.0 release** | `doctor`, `backup`, `healthcheck`, host allowlist, SBOM and signing, multi-arch, complete documentation, `SECURITY.md`, `CHANGELOG`, self-run security audit | All NFRs met or exceptions recorded; 3 non-developer users install in ≤ 30 minutes |
+| **M9 — API, `/ask`, MCP** | Local webhook/API, LLM port, agent with tool tiers, optional MCP | FR-AGT-01..04 pass; prompt injection tests; write tools require confirmation |
+| **M10 — Gmail and post-1.0** | Rule-based read-only Gmail; §7.12 backlog | Per §7.10 |
 
-> **Sinkronisasi dokumen.** `docs/roadmap.md` yang ada menomori M1–M9 tanpa M0 dan tanpa Gmail; setelah PRD ini
-> disetujui, roadmap tersebut WAJIB disesuaikan atau diganti dengan tautan ke §15.
+> **Document synchronization.** `docs/roadmap.md` is a summary of this section and links here as the
+> source of truth.
 
 ---
 
-## 16. Risiko dan mitigasi
+## 16. Risks and mitigations
 
-| # | Risiko | Kemungkinan | Dampak | Mitigasi |
+| # | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
-| R1 | Format ekspor iCal Brone berbeda dari asumsi parser | Sedang | Tinggi | M0: validasi dengan ekspor nyata; fixture; parser toleran; test regresi |
-| R2 | Brone tidak menyediakan "Ekspor kalender" atau token dimatikan | Rendah–Sedang | Tinggi | Cek di M0; rencana cadangan: token web service Moodle (jika diaktifkan) atau impor manual |
-| R3 | SIAM memakai captcha/tidak ada API; scraping rapuh atau dilarang | Tinggi | Tinggi untuk fitur presensi | Tingkat A sebagai nilai dasar; spike dahulu; fitur B/C bersyarat dan dimatikan default |
-| R4 | Presensi sebenarnya di sistem lain (SIADO/Gapura Apps), bukan SIAM | Sedang | Tinggi | Spike S-1 memetakan; adapter di balik port `Attendance` |
-| R5 | Pelanggaran ketentuan kampus atau etika akademik | Sedang | Tinggi | Invarian FR-SIAM-03/04, opt-in, dokumentasi risiko, hanya untuk pemilik akun |
-| R6 | Adapter Discord belum teruji dengan `discordgo` asli | Sedang | Sedang | M0 wajib; test integrasi; staging |
-| R7 | Kebijakan verifikasi OAuth Google untuk scope sensitif/terbatas | Sedang | Sedang | Klien OAuth milik pengguna (mode Production tidak terverifikasi, batas pengguna kecil, cukup untuk self-host); verifikasi ulang kebijakan saat M4/M10 |
-| R8 | Refresh token Google kedaluwarsa (mode Testing) | Tinggi bila salah konfigurasi | Sedang | Dokumentasi + `doctor` memeriksa status consent |
-| R9 | Rate limit / perubahan API Discord | Rendah | Sedang | Retry berjitter, pin versi, pantau changelog |
-| R10 | Kehilangan kunci enkripsi | Rendah | Tinggi | Dokumentasi menonjol; `doctor` mengingatkan; perintah cadangan kunci |
-| R11 | Adopsi rendah atau beban dukungan oleh pemilik | Sedang | Rendah–Sedang | Dokumentasi baik, `doctor`, isu template, cakupan sengaja kecil |
-| R12 | Pengguna lain menyalahgunakan layanan hosted tiruan yang mengumpulkan token mahasiswa | Rendah | Sedang | README menegaskan "jalankan sendiri, jangan serahkan token ke pihak lain"; tidak menyediakan layanan hosted resmi |
-| R13 | Prompt injection pada fase agen | Sedang | Sedang–Tinggi | Tool tier, konfirmasi, konten sebagai data (FR-AGT-02/03) |
-| R14 | Bentrok nama/merek (Heed) di GitHub/Docker/Discord | Rendah–Sedang | Rendah | Cek ketersediaan sebelum M0 selesai (D-2) |
+| R1 | Brone iCal export format differs from parser assumptions | Medium | High | M0: validate with a real export; fixtures; tolerant parser; regression tests |
+| R2 | Brone does not offer "Export calendar" or the token is disabled | Low–Medium | High | Check in M0; fallback: Moodle web service token (if enabled) or manual import |
+| R3 | SIAM uses captchas or has no API; scraping is brittle or prohibited | High | High for attendance features | Tier A as the base value; spike first; B/C features conditional and disabled by default |
+| R4 | Attendance actually lives in another system (SIADO/Gapura Apps), not SIAM | Medium | High | Spike S-1 maps it; adapter behind the `Attendance` port |
+| R5 | Violation of campus rules or academic ethics | Medium | High | Invariants FR-SIAM-03/04, opt-in, risk documentation, account owner only |
+| R6 | Discord adapter untested with the real `discordgo` | Medium | Medium | M0 mandatory; integration tests; staging |
+| R7 | Google OAuth verification policy for sensitive or restricted scopes | Medium | Medium | User-owned OAuth client (unverified Production mode, small user cap, sufficient for self-hosting); re-verify the policy at M4/M10 |
+| R8 | Google refresh token expiry (Testing mode) | High if misconfigured | Medium | Documentation + `doctor` checks consent status |
+| R9 | Rate limits or Discord API changes | Low | Medium | Jittered retries, pinned versions, monitor the changelog |
+| R10 | Loss of the encryption key | Low | High | Prominent documentation; `doctor` reminders; key backup command |
+| R11 | Low adoption or support burden on the owner | Medium | Low–Medium | Good documentation, `doctor`, issue templates, deliberately small scope |
+| R12 | Others abuse an imitation hosted service that collects student tokens | Low | Medium | README states "run it yourself, never hand your token to others"; no official hosted service |
+| R13 | Prompt injection in the agent phase | Medium | Medium–High | Tool tiers, confirmation, content as data (FR-AGT-02/03) |
+| R14 | Name or trademark conflict (Heed) on GitHub/Docker/Discord | Low–Medium | Low | Check availability before M0 completes (D-2) |
 
 ---
 
-## 17. Keputusan terbuka
+## 17. Open decisions
 
-| ID | Pertanyaan | Opsi | Rekomendasi | Batas waktu |
+| ID | Question | Options | Recommendation | Deadline |
 |---|---|---|---|---|
-| **D-1** | Lisensi | MIT / Apache-2.0 / AGPL-3.0 | MIT (adopsi terluas, dependensi BSD kompatibel); AGPL bila ingin mencegah fork hosted tertutup. Keputusan WAJIB sebelum repo publik | M0 |
-| **D-2** | Ketersediaan nama "Heed" (GitHub, ghcr/Docker Hub, nama aplikasi Discord) | — | Periksa dan amankan nama sebelum rilis publik | M0 |
-| **D-3** | Pola berbagi kalender default | Kalender bersama / undangan / keduanya | Dukung keduanya (FR-CAL-10); default mengikuti alias yang dipilih | M5 |
-| **D-4** | Kredensial SIAM | Tanpa (hanya Tingkat A) / password di vault / cookie sesi | Tentukan dari Spike S-1; default Tingkat A | M7 |
-| **D-5** | Aturan sinkron untuk item `done` yang tenggatnya berubah | Tetap selesai / buka kembali + beri tahu | Buka kembali hanya bila tenggat dimajukan lebih dari X jam dan pengguna diberi tahu; tulis di ADR 0008 | M3 |
-| **D-6** | Alur OAuth headless | Device flow / salin-tempel kode / loopback sementara | Evaluasi di M4 (device flow untuk scope Calendar mungkin dibatasi; siapkan alternatif) | M4 |
-| **D-7** | Penyedia LLM default untuk `/ask` | Hosted / lokal (Ollama) / pluggable | Pluggable; tanpa default yang mengirim data tanpa persetujuan | M9 |
-| **D-8** | Dukungan bahasa Inggris UI | Ya/Tidak | Pasca-1.0; struktur siap | pasca-1.0 |
+| **D-1** | License | MIT / Apache-2.0 / AGPL-3.0 | **Decided: MIT** (broadest adoption, compatible with BSD dependencies) | M0 ✅ |
+| **D-2** | Availability of the name "Heed" (GitHub, ghcr/Docker Hub, Discord application name) | — | Check and secure the name before public release | M0 |
+| **D-3** | Default calendar sharing pattern | Shared calendar / invitations / both | Support both (FR-CAL-10); default follows the selected alias | M5 |
+| **D-4** | SIAM credentials | None (Tier A only) / password in vault / session cookie | Decide from Spike S-1; default Tier A | M7 |
+| **D-5** | Sync rule for `done` items whose deadline changes | Stay done / reopen + notify | Reopen only when the deadline moves earlier by more than X hours and the user is notified; record in ADR 0008 | M3 |
+| **D-6** | Headless OAuth flow | Device flow / copy-paste code / temporary loopback | Evaluate in M4 (device flow may be restricted for Calendar scopes; prepare an alternative) | M4 |
+| **D-7** | Default LLM provider for `/ask` | Hosted / local (Ollama) / pluggable | Pluggable; no default that sends data without consent | M9 |
+| **D-8** | English UI support | Yes/No | Post-1.0; structure ready | Post-1.0 |
 
-### Spike riset wajib sebelum implementasi
+### Mandatory research spikes before implementation
 
-| ID | Pertanyaan yang dijawab | Keluaran |
+| ID | Question answered | Output |
 |---|---|---|
-| **S-1** | Di mana presensi UB sebenarnya terjadi (SIAM, SIADO, Gapura Apps)? Apakah ada captcha/OTP? Apakah otomasi diizinkan ketentuan kampus? Bagaimana autentikasi bekerja (cookie sesi, token)? | Dokumen temuan + ADR 0006 yang menetapkan tingkat A/B/C yang boleh dibangun |
-| **S-2** | Apakah Brone mengaktifkan web service Moodle (token mobile)? Data apa yang bisa dibaca (status pengumpulan, nilai, pengumuman)? | Keputusan FR-BRONE-09/10 |
-| **S-3** | Apakah ada ekspor jadwal kuliah yang aman (iCal/PDF/halaman) untuk Tingkat A dan `/jadwal`? | Sumber data jadwal |
-| **S-4** | Format ekspor kalender Brone nyata (judul, kategori, zona, event all-day, pembatalan) | Fixture + penyesuaian parser (M0) |
+| **S-1** | Where does UB attendance actually happen (SIAM, SIADO, Gapura Apps)? Are there captchas or OTPs? Do campus rules permit automation? How does authentication work (session cookie, token)? | Findings document + ADR 0006 setting which Tier A/B/C may be built |
+| **S-2** | Does Brone enable the Moodle web service (mobile token)? What data can be read (submission status, grades, announcements)? | Decision on FR-BRONE-09/10 |
+| **S-3** | Is there a safe class schedule export (iCal, PDF, page) for Tier A and `/jadwal`? | Schedule data source |
+| **S-4** | Real Brone calendar export format (titles, categories, time zone, all-day events, cancellations) | Fixtures + parser adjustments (M0) |
 
 ---
 
-## 18. Aspek hukum dan etika
+## 18. Legal and ethical considerations
 
-> Bukan nasihat hukum; pemilik proyek sebaiknya berkonsultasi bila ada keraguan.
+> Not legal advice; the project owner should seek counsel when in doubt.
 
-- **Non-afiliasi.** Heed adalah proyek independen. Nama dan logo UB, SIAM, Brone, dll. milik pihak masing-masing; Heed tidak memakai logo UB dan tidak mengklaim dukungan resmi. Pernyataan ini wajib ada di README.
-- **Ketentuan layanan.** Pengguna bertanggung jawab memastikan penggunaan Heed (terutama akses otomatis ke SIAM dan fitur presensi) sesuai aturan kampus dan fakultasnya. Dokumentasi wajib memuat peringatan jelas.
-- **Integritas akademik.** Heed tidak mengerjakan atau mengumpulkan tugas dan tidak memalsukan kehadiran. Presensi hanya diteruskan atas konfirmasi pemilik untuk sesi yang benar-benar ia ikuti (FR-SIAM-03).
-- **Data pribadi.** Karena *self-hosted*, pengguna adalah pengendali datanya sendiri; Heed tidak mengumpulkan data pihak ketiga. Tetap, praktik minimisasi data dan hak hapus/ekspor diterapkan (NFR-PRIV) sebagai praktik baik sejalan dengan semangat UU Pelindungan Data Pribadi (UU No. 27 Tahun 2022). Bila Heed dipakai untuk pasangan/teman, masing-masing menjalankan instance sendiri sehingga tiap orang mengendalikan datanya sendiri.
-- **Kebijakan platform.** Mematuhi Ketentuan Layanan Discord dan Google (kebijakan data pengguna API, batas OAuth). Tidak ada penyalahgunaan API, scraping masif, atau pembaruan terlalu sering.
-- **Lisensi dependensi.** Pastikan kompatibilitas (discordgo dan `modernc.org/sqlite` berlisensi BSD-style); catat di `NOTICE`/daftar pihak ketiga sebelum rilis.
+- **Non-affiliation.** Heed is an independent project. The names and logos of UB, SIAM, Brone, and others belong to their respective owners; Heed does not use the UB logo and does not claim official endorsement. This statement must appear in the README.
+- **Terms of service.** Users are responsible for ensuring their use of Heed (especially automated SIAM access and attendance features) complies with their campus and faculty rules. The documentation must include clear warnings.
+- **Academic integrity.** Heed does not complete or submit assignments and does not falsify attendance. Attendance is submitted only on the owner's confirmation for a session they actually attended (FR-SIAM-03).
+- **Personal data.** Because Heed is *self-hosted*, users are the controllers of their own data; Heed collects no third-party data. Data minimization and the rights to delete and export (NFR-PRIV) are still applied as good practice in the spirit of Indonesia's Personal Data Protection Law (UU No. 27 of 2022). When Heed is used for a partner or friend, each person runs their own instance so everyone controls their own data.
+- **Platform policies.** Comply with the Discord and Google Terms of Service (API user data policies, OAuth limits). No API abuse, mass scraping, or excessive polling.
+- **Dependency licenses.** Ensure compatibility (discordgo and `modernc.org/sqlite` are BSD-style licensed); record them in a `NOTICE` or third-party list before release.
 
 ---
 
-## 19. Lampiran
+## 19. Appendices
 
-### Lampiran A — Variabel environment (acuan)
+### Appendix A — Environment variables (reference)
 
-| Variabel | Wajib | Default | Keterangan |
+| Variable | Required | Default | Notes |
 |---|---|---|---|
-| `HEED_ENCRYPTION_KEY` | Ya | — | Kunci AES-256 base64; buat dengan `heed keygen` |
-| `HEED_DISCORD_TOKEN` | Ya | — | Token bot |
-| `HEED_DISCORD_CHANNEL_ID` | Ya | — | Satu-satunya channel yang dilayani |
-| `HEED_DISCORD_OWNER_ID` | Disarankan | — | Jika diisi: hanya pemilik dilayani + mention pengingat |
-| `HEED_DISCORD_GUILD_ID` | Disarankan | — | Registrasi perintah per-guild (seketika) |
-| `HEED_TIMEZONE` | Tidak | `Asia/Jakarta` | Zona waktu IANA |
-| `HEED_REMINDER_OFFSETS` | Tidak | `3d,1d,3h` | Satuan `d`, `h`, `m` |
-| `HEED_QUIET_HOURS` | Tidak | `23:00-06:00` | `off` untuk mematikan |
-| `HEED_QUIET_URGENT_WITHIN` | Tidak | `2h` | Tenggat lebih dekat tetap diingatkan |
-| `HEED_SYNC_INTERVAL` | Tidak | `20m` | Minimum `5m` |
-| `HEED_REMINDER_INTERVAL` | Tidak | `1m` | Frekuensi evaluasi pengingat |
-| `HEED_LOG_LEVEL` | Tidak | `info` | |
-| `HEED_LOG_FORMAT` | Tidak | `text` | `text` atau `json` |
-| `HEED_DATA_DIR` | Tidak | `./data` (`/data` di Docker) | Lokasi DB |
-| `HEED_BRONE_ICAL_URL` | Tidak | — | Cadangan; lebih aman lewat `heed secret set brone_ical_url` |
+| `HEED_ENCRYPTION_KEY` | Yes | — | Base64 AES-256 key; generate with `heed keygen` |
+| `HEED_DISCORD_TOKEN` | Yes | — | Bot token |
+| `HEED_DISCORD_CHANNEL_ID` | Yes | — | The only channel served |
+| `HEED_DISCORD_OWNER_ID` | Recommended | — | When set: only the owner is served + reminder mentions |
+| `HEED_DISCORD_GUILD_ID` | Recommended | — | Per-guild command registration (immediate) |
+| `HEED_TIMEZONE` | No | `Asia/Jakarta` | IANA time zone |
+| `HEED_REMINDER_OFFSETS` | No | `3d,1d,3h` | Units `d`, `h`, `m` |
+| `HEED_QUIET_HOURS` | No | `23:00-06:00` | `off` to disable |
+| `HEED_QUIET_URGENT_WITHIN` | No | `2h` | Closer deadlines are still reminded |
+| `HEED_SYNC_INTERVAL` | No | `20m` | Minimum `5m` |
+| `HEED_REMINDER_INTERVAL` | No | `1m` | Reminder evaluation frequency |
+| `HEED_LOG_LEVEL` | No | `info` | |
+| `HEED_LOG_FORMAT` | No | `text` | `text` or `json` |
+| `HEED_DATA_DIR` | No | `./data` (`/data` in Docker) | DB location |
+| `HEED_BRONE_ICAL_URL` | No | — | Fallback; `heed secret set brone_ical_url` is safer |
 
-Variabel baru yang direncanakan: `HEED_BRIEF_TIME`, `HEED_BRONE_HOST_ALLOWLIST`, `HEED_FAILURE_NOTIFY_AFTER`,
+Planned new variables: `HEED_BRIEF_TIME`, `HEED_BRONE_HOST_ALLOWLIST`, `HEED_FAILURE_NOTIFY_AFTER`,
 `HEED_GOOGLE_*` (M4), `HEED_API_ADDR`/`HEED_API_TOKEN` (M9), `HEED_LLM_*` (M9).
 
-### Lampiran B — Daftar perintah CLI
+### Appendix B — CLI commands
 
-| Perintah | Fungsi | Status |
+| Command | Function | Status |
 |---|---|---|
-| `heed serve` | Jalankan bot + penjadwal | ✅ |
-| `heed sync [--check]` | Sinkron sekali | ✅ |
-| `heed secret set\|list\|delete <nama>` | Kelola rahasia (nilai dari stdin) | ✅ |
-| `heed keygen` | Buat kunci enkripsi | ✅ |
-| `heed version` | Versi | ✅ |
-| `heed doctor` | Diagnosis | ⬜ M8 |
-| `heed backup <file>` | Cadangan DB | ⬜ M8 |
-| `heed healthcheck` | Untuk Docker HEALTHCHECK | ⬜ M8 |
-| `heed export` / `heed purge` | Ekspor / hapus data | ⬜ M8 |
-| `heed secret rekey` | Rotasi kunci | ⬜ (Could) |
+| `heed serve` | Run the bot + scheduler | ✅ |
+| `heed sync [--check]` | Sync once | ✅ |
+| `heed secret set\|list\|delete <name>` | Manage secrets (value from stdin) | ✅ |
+| `heed keygen` | Generate an encryption key | ✅ |
+| `heed version` | Version | ✅ |
+| `heed doctor` | Diagnostics | ⬜ M8 |
+| `heed backup <file>` | DB backup | ⬜ M8 |
+| `heed healthcheck` | For Docker HEALTHCHECK | ⬜ M8 |
+| `heed export` / `heed purge` | Export / delete data | ⬜ M8 |
+| `heed secret rekey` | Key rotation | ⬜ (Could) |
 
-### Lampiran C — Contoh kartu pengingat (acuan UX)
+### Appendix C — Example reminder card (UX reference)
+
+The card text is user-facing and therefore Indonesian (NFR-I18N-01).
 
 ```
 ⏰  Laporan Praktikum 3 — tenggat 2 hari lagi
@@ -932,29 +947,30 @@ Tautan      : (Brone)
 [ ✅ Selesai ] [ ⏰ Tunda 1 jam ] [ ⏰ Tunda 3 jam ] [ 🙈 Abaikan ]
 ```
 
-Warna kartu mengikuti urgensi (mis. netral → kuning → merah). Teks tidak memuat token/URL berisi rahasia
-(tautan ke Brone adalah URL halaman tugas, bukan URL ekspor).
+The card color follows urgency (for example neutral → yellow → red). The text never contains tokens
+or secret-bearing URLs (the Brone link is the assignment page URL, not the export URL).
 
-### Lampiran D — Glosarium
+### Appendix D — Glossary
 
-| Istilah | Arti |
+| Term | Meaning |
 |---|---|
-| **Brone** | E-learning UB berbasis Moodle (brone.ub.ac.id) |
-| **SIAM** | Sistem Informasi Akademik Mahasiswa UB (siam.ub.ac.id) |
-| **Presensi** | Absensi kehadiran kuliah |
-| **iCal / ICS** | Format kalender RFC 5545 |
-| **Offset** | Selisih waktu sebelum tenggat saat pengingat dikirim |
-| **Jam tenang** | Rentang waktu pengingat ditunda |
-| **Snooze / Tunda** | Menunda pengingat sampai waktu tertentu |
-| **Instance** | Satu proses Heed lengkap (bot, DB, kunci) milik satu orang |
-| **Port / Adapter** | Antarmuka inti / implementasinya untuk sistem eksternal |
-| **Vault** | Penyimpanan rahasia terenkripsi di DB |
+| **Brone** | UB's Moodle-based e-learning platform (brone.ub.ac.id) |
+| **SIAM** | UB's Student Academic Information System (siam.ub.ac.id) |
+| **Presensi** | Class attendance |
+| **iCal / ICS** | RFC 5545 calendar format |
+| **Offset** | Time before a deadline at which a reminder is sent |
+| **Quiet hours** | Time window during which reminders are deferred |
+| **Snooze** | Postponing a reminder until a given time |
+| **Instance** | One complete Heed process (bot, DB, key) owned by one person |
+| **Port / Adapter** | Core interface / its implementation for an external system |
+| **Vault** | Encrypted secret storage in the DB |
 | **ADR** | Architecture Decision Record |
-| **Tool tier** | Tingkat izin tool agen (baca / ubah-dengan-konfirmasi / terlarang) |
-| **MCP** | Model Context Protocol, standar mengekspos tool ke agen AI |
+| **Tool tier** | Agent tool permission level (read / write-with-confirmation / forbidden) |
+| **MCP** | Model Context Protocol, a standard for exposing tools to AI agents |
 
-### Lampiran E — Riwayat revisi
+### Appendix E — Revision history
 
-| Versi | Tanggal | Perubahan |
+| Version | Date | Changes |
 |---|---|---|
-| 0.1 | 2026-11-20 | Draf awal: konsolidasi keputusan desain M1–M2, penamaan Heed, rencana M0–M10 |
+| 0.1 | 2026-11-20 | Initial draft: consolidated M1–M2 design decisions, Heed naming, M0–M10 plan |
+| 0.2 | 2026-11-20 | Translated to English; D-1 resolved (MIT); MIG-1 and MIG-3 completed; roadmap aligned; Go minimum raised to 1.26 |
