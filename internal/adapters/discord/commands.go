@@ -9,11 +9,14 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"heed/internal/app"
+	"heed/internal/domain"
 	"heed/internal/present"
 )
 
 const (
-	listLimit = 15
+	listLimit    = 15
+	syncTimeout  = time.Minute
+	syncCooldown = time.Minute
 )
 
 func commands() []*discordgo.ApplicationCommand {
@@ -40,6 +43,14 @@ func commands() []*discordgo.ApplicationCommand {
 				},
 			}},
 		},
+		{
+			Name:        "sinkron",
+			Description: "Sinkronkan tugas dari Brone sekarang",
+		},
+		{
+			Name:        "bantuan",
+			Description: "Daftar perintah dan fitur yang aktif",
+		},
 	}
 }
 
@@ -52,6 +63,10 @@ func (b *Bot) handleCommand(ctx context.Context, i *discordgo.InteractionCreate)
 		b.cmdStatus(ctx, i)
 	case "tugas":
 		b.cmdTugas(ctx, i, data)
+	case "sinkron":
+		b.cmdSinkron(ctx, i)
+	case "bantuan":
+		b.cmdBantuan(i)
 	default:
 		b.reply(i, "Perintah tidak dikenal.", true)
 	}
@@ -148,4 +163,54 @@ func syncLine(sh app.SourceHealth, now time.Time) string {
 	}
 	return fmt.Sprintf("❌ **%s**: gagal %d kali berturut-turut · %s\n%s",
 		name, sh.FailStreak, last, present.Code(present.Truncate(sh.Last.Error, 200)))
+}
+
+func (b *Bot) cmdSinkron(ctx context.Context, i *discordgo.InteractionCreate) {
+	now := b.deps.Clock.Now()
+	sh, err := b.deps.Health.Source(ctx, domain.SourceBrone)
+	if err == nil && sh.HasRun && sh.Last.OK && now.Sub(sh.Last.At) < syncCooldown {
+		b.reply(i, "Baru saja disinkronkan.\n"+syncLine(sh, now), true)
+		return
+	}
+
+	b.respond(i, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
+		Data: &discordgo.InteractionResponseData{Flags: discordgo.MessageFlagsEphemeral},
+	})
+
+	base := b.ctx
+	if base == nil {
+		base = context.Background()
+	}
+	runCtx, cancel := context.WithTimeout(base, syncTimeout)
+	defer cancel()
+	_, runErr := b.deps.Syncer.Run(runCtx)
+
+	content := "✅ Sinkronisasi selesai."
+	if runErr != nil {
+		content = "❌ Sinkronisasi gagal.\n" + present.SyncHint(domain.SourceBrone, runErr)
+	}
+	if sh, err := b.deps.Health.Source(runCtx, domain.SourceBrone); err == nil && sh.HasRun {
+		content += "\n" + syncLine(sh, b.deps.Clock.Now())
+	}
+	if _, err := b.session.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{Content: &content}); err != nil {
+		b.log.Warn("interaction edit failed", "error", err)
+	}
+}
+
+func (b *Bot) cmdBantuan(i *discordgo.InteractionCreate) {
+	cmds := commands()
+	lines := make([]string, 0, len(cmds))
+	for _, c := range cmds {
+		lines = append(lines, fmt.Sprintf("`/%s` — %s", c.Name, c.Description))
+	}
+	b.replyEmbed(i, &discordgo.MessageEmbed{
+		Title: "📖 Bantuan Heed",
+		Color: colorInfo,
+		Fields: []*discordgo.MessageEmbedField{
+			{Name: "Perintah", Value: strings.Join(lines, "\n")},
+			{Name: "Sumber data", Value: "✅ Brone\n🕒 Google Calendar (segera)\n🕒 Jadwal kuliah dan presensi (segera)"},
+		},
+		Footer: &discordgo.MessageEmbedFooter{Text: "Heed " + b.deps.Version},
+	}, true)
 }

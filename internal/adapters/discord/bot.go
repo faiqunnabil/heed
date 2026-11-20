@@ -19,9 +19,14 @@ import (
 	"heed/internal/reminder"
 )
 
+type SyncRunner interface {
+	Run(ctx context.Context) (app.SyncReport, error)
+}
+
 type Deps struct {
 	Tasks    *app.Tasks
 	Health   *app.Health
+	Syncer   SyncRunner
 	Clock    clock.Clock
 	Location *time.Location
 	Version  string

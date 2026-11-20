@@ -39,6 +39,7 @@ func cmdServe(stderr io.Writer) error {
 	}, discord.Deps{
 		Tasks:    rt.tasks,
 		Health:   rt.health,
+		Syncer:   rt.syncer,
 		Clock:    rt.clock,
 		Location: cfg.Timezone,
 		Version:  version,

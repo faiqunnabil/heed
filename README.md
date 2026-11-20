@@ -148,6 +148,8 @@ its most urgent offset, so several messages may arrive at once.
 |---|---|
 | `/tugas [rentang]` | Upcoming assignments for the next 7 days (default), 30 days, or all |
 | `/status` | Version, uptime, time zone, open assignments, last sync, last success, and failure streak |
+| `/sinkron` | Sync from Brone now |
+| `/bantuan` | Command list and enabled data sources |
 | `/ping` | Liveness check |
 
 ### CLI
