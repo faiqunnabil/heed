@@ -47,9 +47,10 @@ type Bot struct {
 }
 
 var (
-	_ ports.Notifier  = (*Bot)(nil)
-	_ ports.Alerter   = (*Bot)(nil)
-	_ app.BriefSender = (*Bot)(nil)
+	_ ports.Notifier     = (*Bot)(nil)
+	_ ports.Alerter      = (*Bot)(nil)
+	_ app.BriefSender    = (*Bot)(nil)
+	_ app.ChangeNotifier = (*Bot)(nil)
 )
 
 const interactionTimeout = 2500 * time.Millisecond
@@ -143,6 +144,11 @@ func (b *Bot) mentionOwner(ctx context.Context) bool {
 func (b *Bot) SendBrief(ctx context.Context, c app.BriefContent) error {
 	card := present.BriefCard(c, b.deps.Clock.Now(), b.deps.Location)
 	return b.sendCard(ctx, card, 0)
+}
+
+func (b *Bot) NotifyChanges(ctx context.Context, src domain.Source, c app.SyncChanges) error {
+	card := present.ChangesCard(src, c, b.deps.Clock.Now(), b.deps.Location)
+	return b.sendCard(ctx, card, discordgo.MessageFlagsSuppressNotifications)
 }
 
 func (b *Bot) sendCard(ctx context.Context, card present.Card, flags discordgo.MessageFlags) error {

@@ -143,3 +143,63 @@ func TestHealthSnapshot(t *testing.T) {
 		t.Fatalf("source health = %+v", sh)
 	}
 }
+
+type fakeChangeNotifier struct{ calls []app.SyncChanges }
+
+func (f *fakeChangeNotifier) NotifyChanges(_ context.Context, _ domain.Source, c app.SyncChanges) error {
+	f.calls = append(f.calls, c)
+	return nil
+}
+
+func TestSyncAnnouncesNewTasksAndDeadlineChanges(t *testing.T) {
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)), feedItem("b", t0.Add(72*time.Hour)))
+	cn := &fakeChangeNotifier{}
+	e.sync.SetChangeNotifier(cn)
+
+	e.run(t)
+	if len(cn.calls) != 0 {
+		t.Fatalf("the initial import must not be announced: %+v", cn.calls)
+	}
+
+	e.src.items = []domain.Item{
+		feedItem("a", t0.Add(24*time.Hour)),
+		feedItem("b", t0.Add(72*time.Hour)),
+		feedItem("c", t0.Add(96*time.Hour)),
+		feedItem("old", t0.Add(-2*time.Hour)),
+	}
+	e.run(t)
+	if len(cn.calls) != 1 {
+		t.Fatalf("calls = %d, want 1", len(cn.calls))
+	}
+	c := cn.calls[0]
+	if len(c.New) != 1 || c.New[0].ExternalID != "c" {
+		t.Errorf("new = %+v", c.New)
+	}
+	if len(c.Moved) != 1 || c.Moved[0].Item.ExternalID != "a" ||
+		!c.Moved[0].From.Equal(t0.Add(48*time.Hour)) || !c.Moved[0].Item.DueAt.Equal(t0.Add(24*time.Hour)) {
+		t.Errorf("moved = %+v", c.Moved)
+	}
+
+	e.run(t)
+	if len(cn.calls) != 1 {
+		t.Fatalf("an unchanged feed must stay silent: %+v", cn.calls)
+	}
+}
+
+func TestSyncDoesNotAnnounceChangesToFinishedTasks(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)))
+	cn := &fakeChangeNotifier{}
+	e.sync.SetChangeNotifier(cn)
+	e.run(t)
+
+	a := e.itemByExt(t, "a")
+	if err := e.repo.SetStatus(ctx, a.ID, domain.StatusDone, t0); err != nil {
+		t.Fatal(err)
+	}
+	e.src.items = []domain.Item{feedItem("a", t0.Add(24*time.Hour))}
+	e.run(t)
+	if len(cn.calls) != 0 {
+		t.Fatalf("done task must not be announced: %+v", cn.calls)
+	}
+}

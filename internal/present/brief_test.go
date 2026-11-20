@@ -52,3 +52,21 @@ func TestBriefCardTruncatesLongLists(t *testing.T) {
 		t.Errorf("description:\n%s", card.Description)
 	}
 }
+
+func TestChangesCard(t *testing.T) {
+	now := time.Date(2026, 11, 21, 10, 0, 0, 0, jakarta)
+	from := time.Date(2026, 11, 25, 23, 59, 0, 0, jakarta)
+	c := app.SyncChanges{
+		New: []domain.Item{item("Kuis 3", now.Add(48*time.Hour))},
+		Moved: []app.DeadlineChange{
+			{Item: item("Proyek", from.Add(48*time.Hour)), From: from},
+			{Item: item("Laporan", from.Add(-24*time.Hour)), From: from},
+		},
+	}
+	card := present.ChangesCard(domain.SourceBrone, c, now, jakarta)
+	for _, want := range []string{"Pembaruan dari Brone", "**Tugas baru**", "Kuis 3", "**Tenggat berubah**", "Proyek diundur", "Laporan dimajukan", "Rab, 25 Nov 2026 23.59 WIB → **Jum, 27 Nov 2026 23.59 WIB**"} {
+		if !strings.Contains(card.Title+card.Description, want) {
+			t.Errorf("card does not contain %q:\n%s\n%s", want, card.Title, card.Description)
+		}
+	}
+}

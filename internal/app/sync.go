@@ -23,6 +23,23 @@ type SyncReport struct {
 	Reopened int
 	Removed  int
 	Ignored  int
+	Changes  SyncChanges
+}
+
+type DeadlineChange struct {
+	Item domain.Item
+	From time.Time
+}
+
+type SyncChanges struct {
+	New   []domain.Item
+	Moved []DeadlineChange
+}
+
+func (c SyncChanges) Empty() bool { return len(c.New) == 0 && len(c.Moved) == 0 }
+
+type ChangeNotifier interface {
+	NotifyChanges(ctx context.Context, src domain.Source, c SyncChanges) error
 }
 
 type Syncer struct {
@@ -35,6 +52,7 @@ type Syncer struct {
 	mu         sync.Mutex
 	alerter    ports.Alerter
 	alertAfter int
+	changes    ChangeNotifier
 }
 
 func NewSyncer(src ports.Source, repo ports.ItemRepository, runs ports.SyncLog, clk clock.Clock, log *slog.Logger) *Syncer {
@@ -50,6 +68,12 @@ func (s *Syncer) SetAlerter(a ports.Alerter, after int) {
 	s.alerter, s.alertAfter = a, after
 }
 
+func (s *Syncer) SetChangeNotifier(n ChangeNotifier) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.changes = n
+}
+
 func (s *Syncer) Run(ctx context.Context) (SyncReport, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -61,8 +85,18 @@ func (s *Syncer) Run(ctx context.Context) (SyncReport, error) {
 		s.log.Info("sync finished", "source", rep.Source, "fetched", rep.Fetched,
 			"added", rep.Added, "updated", rep.Updated, "reopened", rep.Reopened,
 			"removed", rep.Removed, "ignored", rep.Ignored)
+		s.announce(ctx, rep)
 	}
 	return rep, err
+}
+
+func (s *Syncer) announce(ctx context.Context, rep SyncReport) {
+	if s.changes == nil || rep.Changes.Empty() {
+		return
+	}
+	if err := s.changes.NotifyChanges(ctx, rep.Source, rep.Changes); err != nil {
+		s.log.Warn("change notification failed", "source", rep.Source, "error", err)
+	}
 }
 
 func (s *Syncer) sync(ctx context.Context, now time.Time) (SyncReport, error) {
@@ -168,6 +202,9 @@ func planSync(now time.Time, src domain.Source, existing, fetched []domain.Item)
 			f.Source, f.Status = src, domain.StatusOpen
 			cs.Insert = append(cs.Insert, f)
 			rep.Added++
+			if len(existing) > 0 && f.DueAt.After(now) {
+				rep.Changes.New = append(rep.Changes.New, f)
+			}
 			continue
 		}
 
@@ -180,6 +217,11 @@ func planSync(now time.Time, src domain.Source, existing, fetched []domain.Item)
 		}
 		if dueChanged {
 			cs.ResetReminders = append(cs.ResetReminders, e.ID)
+			if e.Status == domain.StatusOpen && f.DueAt.After(now) {
+				u := e
+				u.Title, u.Course, u.URL, u.DueAt = f.Title, f.Course, f.URL, f.DueAt
+				rep.Changes.Moved = append(rep.Changes.Moved, DeadlineChange{Item: u, From: e.DueAt})
+			}
 		}
 		if e.Status == domain.StatusRemoved {
 			cs.SetStatus = append(cs.SetStatus, ports.StatusChange{ID: e.ID, Status: domain.StatusOpen})

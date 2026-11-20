@@ -46,8 +46,8 @@ support are planned.
 - **Morning brief.** At 06:30 by default, one message lists what is due today and in the next three
   days, plus overdue assignments. Empty briefs are skipped unless enabled, and the brief waits for
   quiet hours to end.
-- **Deadline changes.** When a lecturer moves a deadline, reminders are re-armed against the new
-  date.
+- **Change notices.** New assignments and moved deadlines are posted as a silent message, and
+  reminders are re-armed against the new date. The initial import is never announced.
 - **Settings from Discord.** Reminder offsets, quiet hours, the brief, and owner mentions can be
   changed with `/pengaturan` and take effect without a restart. Stored values override the
   environment defaults.

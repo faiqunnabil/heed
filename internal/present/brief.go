@@ -54,3 +54,31 @@ func itemLines(items []domain.Item, now time.Time, loc *time.Location) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+func ChangesCard(src domain.Source, c app.SyncChanges, now time.Time, loc *time.Location) Card {
+	var sections []string
+	if len(c.New) > 0 {
+		sections = append(sections, "**Tugas baru**\n"+itemLines(c.New, now, loc))
+	}
+	if len(c.Moved) > 0 {
+		lines := make([]string, 0, min(len(c.Moved), listedPerSection)+1)
+		for i, m := range c.Moved {
+			if i == listedPerSection {
+				lines = append(lines, fmt.Sprintf("…dan %d lainnya", len(c.Moved)-listedPerSection))
+				break
+			}
+			direction := "diundur"
+			if m.Item.DueAt.Before(m.From) {
+				direction = "dimajukan"
+			}
+			lines = append(lines, fmt.Sprintf("• %s %s: %s → **%s**",
+				Truncate(m.Item.Title, 100), direction, DueLine(m.From, loc), DueLine(m.Item.DueAt, loc)))
+		}
+		sections = append(sections, "**Tenggat berubah**\n"+strings.Join(lines, "\n"))
+	}
+	return Card{
+		Title:       "📌 Pembaruan dari " + SourceName(src),
+		Description: strings.Join(sections, "\n\n"),
+		Level:       LevelInfo,
+	}
+}
