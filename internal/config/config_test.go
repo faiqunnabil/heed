@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"ubot/internal/config"
+	"heed/internal/config"
 )
 
 func env(m map[string]string) func(string) string {
@@ -42,7 +42,7 @@ func TestLoadDefaults(t *testing.T) {
 	if c.SyncInterval != 20*time.Minute || c.Reminder.TickInterval != time.Minute {
 		t.Errorf("intervals = %v / %v", c.SyncInterval, c.Reminder.TickInterval)
 	}
-	if got := c.DBPath(); got != "data/ubot.db" {
+	if got := c.DBPath(); got != "data/heed.db" {
 		t.Errorf("DBPath = %q", got)
 	}
 }

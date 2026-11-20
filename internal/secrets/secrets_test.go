@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"ubot/internal/clock"
-	"ubot/internal/config"
-	"ubot/internal/domain"
-	"ubot/internal/secrets"
-	"ubot/internal/store/memory"
+	"heed/internal/clock"
+	"heed/internal/config"
+	"heed/internal/domain"
+	"heed/internal/secrets"
+	"heed/internal/store/memory"
 )
 
 func newBox(t *testing.T) *secrets.Box {

@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"ubot/internal/domain"
-	"ubot/internal/ical"
+	"heed/internal/domain"
+	"heed/internal/ical"
 )
 
 const (
@@ -53,7 +53,7 @@ func New(urlProvider URLProvider, loc *time.Location, opts ...Option) *Source {
 	if loc == nil {
 		loc = time.UTC
 	}
-	s := &Source{url: urlProvider, loc: loc, userAgent: "ubot"}
+	s := &Source{url: urlProvider, loc: loc, userAgent: "heed"}
 	for _, o := range opts {
 		o(s)
 	}

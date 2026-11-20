@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"ubot/internal/domain"
-	"ubot/internal/reminder"
+	"heed/internal/domain"
+	"heed/internal/reminder"
 )
 
 var wib = time.FixedZone("WIB", 7*3600)

@@ -2,7 +2,7 @@
 //
 // The package itself only needs the standard library. A SQLite driver named
 // "sqlite" (modernc.org/sqlite, pure Go, no CGO) must be linked into the
-// final binary; cmd/ubot/drivers.go does that.
+// final binary; cmd/heed/drivers.go does that.
 package sqlite
 
 import (
@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"ubot/internal/domain"
-	"ubot/internal/ports"
-	"ubot/internal/reminder"
-	"ubot/internal/secrets"
+	"heed/internal/domain"
+	"heed/internal/ports"
+	"heed/internal/reminder"
+	"heed/internal/secrets"
 )
 
 // Compile time checks.

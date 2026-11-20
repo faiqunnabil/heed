@@ -19,7 +19,7 @@ import (
 	"sort"
 	"time"
 
-	"ubot/internal/domain"
+	"heed/internal/domain"
 )
 
 // Reason explains why a reminder was produced.

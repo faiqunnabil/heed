@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"ubot/internal/clock"
-	"ubot/internal/domain"
-	"ubot/internal/ports"
+	"heed/internal/clock"
+	"heed/internal/domain"
+	"heed/internal/ports"
 )
 
 // Errors returned by Tasks.

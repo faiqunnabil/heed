@@ -7,9 +7,9 @@ import (
 	"log/slog"
 	"time"
 
-	"ubot/internal/clock"
-	"ubot/internal/ports"
-	"ubot/internal/reminder"
+	"heed/internal/clock"
+	"heed/internal/ports"
+	"heed/internal/reminder"
 )
 
 // Reminders evaluates the reminder policy and delivers what is due.

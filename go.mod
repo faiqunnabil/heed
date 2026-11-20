@@ -1,3 +1,3 @@
-module ubot
+module heed
 
 go 1.24

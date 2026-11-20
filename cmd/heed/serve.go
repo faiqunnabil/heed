@@ -9,10 +9,10 @@ import (
 	"sync"
 	"syscall"
 
-	"ubot/internal/adapters/discord"
-	"ubot/internal/app"
-	"ubot/internal/config"
-	"ubot/internal/scheduler"
+	"heed/internal/adapters/discord"
+	"heed/internal/app"
+	"heed/internal/config"
+	"heed/internal/scheduler"
 )
 
 func cmdServe(stderr io.Writer) error {
@@ -71,7 +71,7 @@ func cmdServe(stderr io.Writer) error {
 			func(ctx context.Context) error { _, err := reminders.Tick(ctx); return err }, log)
 	})
 
-	log.Info("ubot started",
+	log.Info("heed started",
 		"version", version,
 		"timezone", cfg.Timezone.String(),
 		"sync_interval", cfg.SyncInterval.String(),

@@ -8,7 +8,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	"ubot/internal/present"
+	"heed/internal/present"
 )
 
 // action is what a button does.

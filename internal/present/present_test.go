@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"ubot/internal/domain"
-	"ubot/internal/present"
-	"ubot/internal/reminder"
+	"heed/internal/domain"
+	"heed/internal/present"
+	"heed/internal/reminder"
 )
 
 var wib, _ = time.LoadLocation("Asia/Jakarta")

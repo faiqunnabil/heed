@@ -25,11 +25,10 @@
 5. **Blok belajar dan ringkasan mingguan**: otomatis menaruh slot belajar sebelum deadline besar;
    ringkasan tiap Minggu malam.
 6. **Kesehatan dan operasional**: peringatan ke pemilik saat sinkronisasi gagal berulang atau
-   login berhenti bekerja (mis. password diganti), ekspor/cadangan data, `ubot doctor`.
+   login berhenti bekerja (mis. password diganti), ekspor/cadangan data, `heed doctor`.
 7. **Pelacak skripsi**: tonggak, jadwal bimbingan, dan pengingat revisi.
 
 ## Keputusan yang masih terbuka
 
 - Lisensi repositori (MIT atau AGPL).
 - Cara menangani kredensial SIAM yang aman untuk dibagikan (lihat [ADR 0005](adr/0005-secrets-and-credentials.md)).
-- Nama proyek dan modul Go (saat ini `ubot`).

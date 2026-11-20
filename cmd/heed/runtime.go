@@ -7,13 +7,13 @@ import (
 	"log/slog"
 	"os"
 
-	"ubot/internal/app"
-	"ubot/internal/clock"
-	"ubot/internal/config"
-	"ubot/internal/domain"
-	"ubot/internal/secrets"
-	"ubot/internal/source/brone"
-	"ubot/internal/store/sqlite"
+	"heed/internal/app"
+	"heed/internal/clock"
+	"heed/internal/config"
+	"heed/internal/domain"
+	"heed/internal/secrets"
+	"heed/internal/source/brone"
+	"heed/internal/store/sqlite"
 )
 
 // runtime is the composition root: it builds every long-lived object once and
@@ -48,7 +48,7 @@ func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runt
 	clk := clock.Real{}
 	rt := &runtime{cfg: cfg, log: log, clock: clk, db: db}
 	rt.vault = secrets.NewVault(box, db, clk)
-	rt.brone = brone.New(rt.broneURL, cfg.Timezone, brone.WithUserAgent("ubot/"+version))
+	rt.brone = brone.New(rt.broneURL, cfg.Timezone, brone.WithUserAgent("heed/"+version))
 	rt.health = app.NewHealth(clk.Now())
 	rt.tasks = app.NewTasks(db, clk)
 	rt.syncer = app.NewSyncer(rt.brone, db, clk, rt.health, log)
@@ -58,7 +58,7 @@ func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runt
 func (r *runtime) close() { _ = r.db.Close() }
 
 // broneURL returns the calendar export URL: the encrypted secret first, then
-// the UBOT_BRONE_ICAL_URL environment variable as a fallback.
+// the HEED_BRONE_ICAL_URL environment variable as a fallback.
 func (r *runtime) broneURL(ctx context.Context) (string, error) {
 	v, err := r.vault.Get(ctx, secrets.NameBroneICalURL)
 	switch {
@@ -68,7 +68,7 @@ func (r *runtime) broneURL(ctx context.Context) (string, error) {
 		if r.cfg.BroneICalURL != "" {
 			return r.cfg.BroneICalURL, nil
 		}
-		return "", fmt.Errorf("URL kalender Brone belum diatur: jalankan `ubot secret set %s`", secrets.NameBroneICalURL)
+		return "", fmt.Errorf("URL kalender Brone belum diatur: jalankan `heed secret set %s`", secrets.NameBroneICalURL)
 	default:
 		return "", err
 	}

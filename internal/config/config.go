@@ -3,7 +3,7 @@
 // Configuration comes from environment variables only (twelve-factor style).
 // Credentials that belong to the user (Brone calendar URL, later SIAM and
 // Google tokens) are NOT configuration: they live encrypted in the database
-// and are managed with `ubot secret`.
+// and are managed with `heed secret`.
 package config
 
 import (
@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"ubot/internal/reminder"
+	"heed/internal/reminder"
 )
 
 // Mode selects which settings are mandatory.
@@ -27,27 +27,27 @@ type Mode int
 const (
 	// ModeServe runs the long-lived bot. Discord settings are required.
 	ModeServe Mode = iota
-	// ModeCLI runs one-shot commands such as `ubot secret` or `ubot sync`.
+	// ModeCLI runs one-shot commands such as `heed secret` or `heed sync`.
 	ModeCLI
 )
 
 // Environment variable names.
 const (
-	EnvDiscordToken     = "UBOT_DISCORD_TOKEN"
-	EnvDiscordGuildID   = "UBOT_DISCORD_GUILD_ID"
-	EnvDiscordChannelID = "UBOT_DISCORD_CHANNEL_ID"
-	EnvDiscordOwnerID   = "UBOT_DISCORD_OWNER_ID"
-	EnvEncryptionKey    = "UBOT_ENCRYPTION_KEY"
-	EnvDataDir          = "UBOT_DATA_DIR"
-	EnvTimezone         = "UBOT_TIMEZONE"
-	EnvReminderOffsets  = "UBOT_REMINDER_OFFSETS"
-	EnvQuietHours       = "UBOT_QUIET_HOURS"
-	EnvQuietUrgent      = "UBOT_QUIET_URGENT_WITHIN"
-	EnvReminderTick     = "UBOT_REMINDER_INTERVAL"
-	EnvSyncInterval     = "UBOT_SYNC_INTERVAL"
-	EnvLogLevel         = "UBOT_LOG_LEVEL"
-	EnvLogFormat        = "UBOT_LOG_FORMAT"
-	EnvBroneICalURL     = "UBOT_BRONE_ICAL_URL"
+	EnvDiscordToken     = "HEED_DISCORD_TOKEN"
+	EnvDiscordGuildID   = "HEED_DISCORD_GUILD_ID"
+	EnvDiscordChannelID = "HEED_DISCORD_CHANNEL_ID"
+	EnvDiscordOwnerID   = "HEED_DISCORD_OWNER_ID"
+	EnvEncryptionKey    = "HEED_ENCRYPTION_KEY"
+	EnvDataDir          = "HEED_DATA_DIR"
+	EnvTimezone         = "HEED_TIMEZONE"
+	EnvReminderOffsets  = "HEED_REMINDER_OFFSETS"
+	EnvQuietHours       = "HEED_QUIET_HOURS"
+	EnvQuietUrgent      = "HEED_QUIET_URGENT_WITHIN"
+	EnvReminderTick     = "HEED_REMINDER_INTERVAL"
+	EnvSyncInterval     = "HEED_SYNC_INTERVAL"
+	EnvLogLevel         = "HEED_LOG_LEVEL"
+	EnvLogFormat        = "HEED_LOG_FORMAT"
+	EnvBroneICalURL     = "HEED_BRONE_ICAL_URL"
 )
 
 // Config is the validated runtime configuration.
@@ -87,7 +87,7 @@ type Log struct {
 }
 
 // DBPath returns the location of the SQLite database file.
-func (c Config) DBPath() string { return filepath.Join(c.DataDir, "ubot.db") }
+func (c Config) DBPath() string { return filepath.Join(c.DataDir, "heed.db") }
 
 // ReminderPolicy converts the settings to a reminder.Policy.
 func (c Config) ReminderPolicy() reminder.Policy {
@@ -174,7 +174,7 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 	// Encryption key (needed by every mode that touches secrets).
 	rawKey := get(EnvEncryptionKey, "")
 	if rawKey == "" {
-		fail("%s is required (generate one with `ubot keygen`)", EnvEncryptionKey)
+		fail("%s is required (generate one with `heed keygen`)", EnvEncryptionKey)
 	} else if key, err := DecodeKey(rawKey); err != nil {
 		fail("%s: %v", EnvEncryptionKey, err)
 	} else {

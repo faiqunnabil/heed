@@ -8,8 +8,8 @@ import (
 	"context"
 	"time"
 
-	"ubot/internal/domain"
-	"ubot/internal/reminder"
+	"heed/internal/domain"
+	"heed/internal/reminder"
 )
 
 // Source fetches the current set of items from an external system.

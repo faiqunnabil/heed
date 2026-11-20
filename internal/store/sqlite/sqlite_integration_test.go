@@ -14,16 +14,16 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"ubot/internal/clock"
-	"ubot/internal/domain"
-	"ubot/internal/ports"
-	"ubot/internal/secrets"
-	"ubot/internal/store/sqlite"
+	"heed/internal/clock"
+	"heed/internal/domain"
+	"heed/internal/ports"
+	"heed/internal/secrets"
+	"heed/internal/store/sqlite"
 )
 
 func open(t *testing.T) *sqlite.DB {
 	t.Helper()
-	db, err := sqlite.Open(filepath.Join(t.TempDir(), "sub", "ubot.db"))
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "sub", "heed.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

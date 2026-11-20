@@ -1,4 +1,4 @@
-// Package app contains the use cases of ubot. It orchestrates the domain,
+// Package app contains the use cases of Heed. It orchestrates the domain,
 // the reminder engine and the ports, and knows nothing about Discord, SQL or HTTP.
 package app
 
@@ -8,9 +8,9 @@ import (
 	"log/slog"
 	"time"
 
-	"ubot/internal/clock"
-	"ubot/internal/domain"
-	"ubot/internal/ports"
+	"heed/internal/clock"
+	"heed/internal/domain"
+	"heed/internal/ports"
 )
 
 // gracePast: items first seen more than this long after their deadline are

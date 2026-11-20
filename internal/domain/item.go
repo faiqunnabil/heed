@@ -1,4 +1,4 @@
-// Package domain contains the core business types of ubot.
+// Package domain contains the core business types of Heed.
 //
 // It depends on nothing but the standard library so that every other layer
 // can import it without creating cycles.

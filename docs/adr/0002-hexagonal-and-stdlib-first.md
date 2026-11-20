@@ -11,7 +11,7 @@ akan berganti atau bertambah, dan situs kampus berubah tanpa pemberitahuan.
 
 - Logika bisnis (`domain`, `reminder`, `app`) hanya bergantung pada interface di `ports`.
 - Pustaka pihak ketiga hanya boleh muncul di adapter: `discordgo` di `adapters/discord`,
-  driver SQLite di `cmd/ubot/drivers.go`.
+  driver SQLite di `cmd/heed/drivers.go`.
 - Selain itu hanya standard library: parser iCal, enkripsi, penjadwal, dan CLI (`flag`) ditulis
   sendiri karena kecil dan mudah diuji.
 - Konfigurasi hanya dari environment pada tahap ini. Struktur bersarang (daftar kalender, kontak)

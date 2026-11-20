@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"ubot/internal/domain"
+	"heed/internal/domain"
 )
 
 // SyncStatus is the outcome of the most recent sync of one source.

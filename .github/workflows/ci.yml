@@ -41,6 +41,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: build image
-        run: docker build -t ubot:ci .
+        run: docker build -t heed:ci .
       - name: smoke test
-        run: docker run --rm ubot:ci version
+        run: docker run --rm heed:ci version
