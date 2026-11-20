@@ -242,19 +242,37 @@ heed/
 
 ## Development
 
+Install the pinned tools and git hooks once:
+
 ```bash
-make check         # gofmt, go vet, go test -race
+make tools
+make hooks
+```
+
+| Tool | Purpose |
+|---|---|
+| [golangci-lint](https://golangci-lint.run) | Linting and formatting (`gofmt`, `goimports`), configured in `.golangci.yml` |
+| [govulncheck](https://go.dev/doc/security/vuln/) | Reachability-based scanning against the Go vulnerability database |
+| [lefthook](https://lefthook.dev) | Git hooks: format and lint on commit, Conventional Commits check, tests on push |
+
+Common targets:
+
+```bash
+make check         # golangci-lint and race-enabled unit tests
 make integration   # SQLite integration tests against the real driver
+make vuln          # govulncheck
+make fmt           # format the code
 make build         # build ./bin/heed
 make help          # list all targets
 ```
 
 The race detector requires CGO; on machines without a C toolchain, run `make test` instead. CI
-runs formatting, vet, race-enabled unit tests, SQLite integration tests, a module tidiness check,
-and a Docker build with a smoke test on every pull request.
+runs a module tidiness check, golangci-lint, race-enabled unit and integration tests, govulncheck,
+and a Docker build with a smoke test on every pull request, plus a weekly vulnerability scan.
+Dependabot keeps Go modules, GitHub Actions, and the Docker base images up to date.
 
 Contributions follow a branch-per-change workflow: topic branches (`feat/`, `fix/`, `docs/`,
-`refactor/`, `chore/`) open pull requests into `dev`, and commits use
+`refactor/`, `chore/`, `ci/`, `build/`) open pull requests into `dev`, and commits use single-line
 [Conventional Commits](https://www.conventionalcommits.org/).
 
 ## License
