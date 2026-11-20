@@ -1,24 +1,24 @@
-# ADR 0001: Satu instance untuk satu orang
+# ADR 0001: One instance per person
 
-**Status:** diterima
+**Status:** Accepted
 
-## Konteks
+## Context
 
-Tool ini ditujukan untuk mahasiswa UB. Menyimpan kredensial banyak orang di satu server
-berarti satu kebocoran membuka akun semua orang, dan password SIAM juga membuka Brone dan
-kemungkinan email UB.
+Heed targets Universitas Brawijaya students. Storing many people's credentials on one server means
+a single breach exposes every account, and a SIAM password also unlocks Brone and likely the
+student's university email.
 
-## Keputusan
+## Decision
 
-Setiap orang menjalankan instance sendiri: bot Discord, database, dan kunci enkripsi sendiri.
-Dua orang di satu server Discord memakai dua bot dan dua instance.
+Each person runs their own instance with a dedicated Discord bot, database, and encryption key.
+Two people on the same Discord server use two bots and two instances.
 
-## Konsekuensi
+## Consequences
 
-- Tidak ada tabel pengguna, pemetaan channel, atau pengecekan pemilik di inti. Penjaga di adapter
-  Discord (`Authorized`) hanyalah lapisan pertahanan kedua di samping izin channel.
-- Berbagi data antar orang dilakukan oleh layanan yang memang untuk itu (mis. kalender bersama
-  di Google Calendar), bukan oleh komunikasi antar-instance.
-- Operator tidak pernah memegang kredensial orang lain.
-- Biayanya: setiap pengguna butuh tempat hosting. Image kecil (static binary, tanpa CGO)
-  menjaga biaya itu mendekati nol.
+- The core has no user table, channel mapping, or ownership checks. The guard in the Discord
+  adapter (`Authorized`) is a second line of defense alongside channel permissions.
+- Data sharing between people is handled by services built for it, such as shared calendars in
+  Google Calendar, not by communication between instances.
+- No operator ever holds another person's credentials.
+- Every user needs somewhere to host the bot. A small static image without CGO keeps that cost
+  close to zero.

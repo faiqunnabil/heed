@@ -1,34 +1,39 @@
 # Roadmap
 
-## Tahapan
+The [product requirements document](PRD.md#15-roadmap-and-exit-criteria) is the source of truth for
+milestones and exit criteria. This page is a summary.
 
-| # | Isi | Status |
+## Milestones
+
+| # | Scope | Status |
 |---|---|---|
-| M1 | Kerangka: config, SQLite, bot Discord, guard channel, Docker, CI | selesai (belum diuji dengan Discord sungguhan) |
-| M2 | Brone iCal, mesin pengingat, tombol Tunda/Selesai/Abaikan | selesai (idem) |
-| M3 | Brief pagi, pengaturan per pengguna (offset, jam tenang lewat perintah) | berikutnya |
-| M4 | Google Calendar: auth, `/event list`, `/event add` | |
-| M5 | Edit/hapus, multi-kalender, sinkronisasi, notifikasi perubahan | |
-| M6 | Kontak dan grup, undangan, RSVP | |
-| M7 | Token Moodle (status pengumpulan), SIAM (jadwal, presensi) | tergantung hasil pengecekan |
-| M8 | Hardening, dokumentasi, rilis image | |
-| M9 | Webhook/API opsional (untuk n8n), `/ask` | lihat [agent.md](agent.md) |
+| M0 | Validation and naming: rename to Heed, full test suite including integration, first run on a real Discord server, real Brone export validation, license | In progress |
+| M1 | Foundation: configuration, SQLite, Discord bot, channel guard, Docker, CI | Done, pending real-world validation in M0 |
+| M2 | Brone iCal, reminder engine, Done / Snooze / Dismiss buttons | Done, pending real-world validation in M0 |
+| M3 | Morning brief, `/pengaturan`, `/sinkron`, `/brief`, `/bantuan`, sync history, sync failure alerts | Next |
+| M4 | Google Calendar: headless OAuth, list and create events with confirmation | Planned |
+| M5 | Google Calendar: edit and delete, multiple calendars, incremental sync, event reminders | Planned |
+| M6 | Contacts, invitations, RSVP | Planned |
+| M7 | Moodle token and SIAM schedule and attendance | Conditional on research spikes |
+| M8 | Hardening and 1.0 release: `doctor`, `backup`, `healthcheck`, SBOM, multi-arch images | Planned |
+| M9 | Local API, `/ask` agent, MCP | Planned, see [agent.md](agent.md) |
+| M10 | Read-only Gmail and post-1.0 backlog | Planned |
 
-## Fitur tambahan yang disarankan, berurut menurut manfaat
+## Backlog, ordered by value
 
-1. **`/todo` pribadi**: tugas di luar Brone, memakai mesin pengingat yang sama. Ini yang mengubah
-   bot dari "pemberi tahu" menjadi alat produktivitas.
-2. **Rekap presensi dan batas kehadiran**: peringatan sebelum kehadiran jatuh di bawah batas
-   (umumnya 75%; periksa aturan fakultasmu).
-3. **Pembaruan mata kuliah di Brone**: materi baru, pengumuman dosen, kuis dibuka/ditutup, nilai terbit.
-4. **Kalender akademik dan ujian**: tenggat KRS, pembayaran UKT, jadwal UTS/UAS, dengan hitung mundur.
-5. **Blok belajar dan ringkasan mingguan**: otomatis menaruh slot belajar sebelum deadline besar;
-   ringkasan tiap Minggu malam.
-6. **Kesehatan dan operasional**: peringatan ke pemilik saat sinkronisasi gagal berulang atau
-   login berhenti bekerja (mis. password diganti), ekspor/cadangan data, `heed doctor`.
-7. **Pelacak skripsi**: tonggak, jadwal bimbingan, dan pengingat revisi.
+1. **Personal `/todo`**: tasks outside Brone using the same reminder engine, turning the bot from a
+   notifier into a productivity tool.
+2. **Attendance summary and threshold alerts**: a warning before attendance drops below the
+   minimum (commonly 75%; check faculty rules).
+3. **Brone course updates**: new materials, lecturer announcements, quizzes opening and closing,
+   grades published.
+4. **Academic calendar and exams**: KRS deadlines, tuition payments, midterm and final exam
+   schedules with countdowns.
+5. **Study blocks and weekly summary**: automatic study slots before large deadlines and a Sunday
+   evening summary.
+6. **Thesis tracker**: milestones, supervision meetings, and revision reminders.
+7. **Free-time finder**: "when am I free for two hours this week?" using tasks and calendar events.
 
-## Keputusan yang masih terbuka
+## Open decisions
 
-- Lisensi repositori (MIT atau AGPL).
-- Cara menangani kredensial SIAM yang aman untuk dibagikan (lihat [ADR 0005](adr/0005-secrets-and-credentials.md)).
+See [PRD §17](PRD.md#17-open-decisions).

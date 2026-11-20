@@ -1,25 +1,25 @@
-# ADR 0002: Arsitektur heksagonal dan standard library lebih dulu
+# ADR 0002: Hexagonal architecture, standard library first
 
-**Status:** diterima
+**Status:** Accepted
 
-## Konteks
+## Context
 
-Aplikasi akan tumbuh: SIAM, Google Calendar, mungkin agen LLM. Sumber data dan platform chat
-akan berganti atau bertambah, dan situs kampus berubah tanpa pemberitahuan.
+The application will grow to cover SIAM, Google Calendar, and possibly an LLM agent. Data sources
+and chat platforms will change or multiply, and campus sites change without notice.
 
-## Keputusan
+## Decision
 
-- Logika bisnis (`domain`, `reminder`, `app`) hanya bergantung pada interface di `ports`.
-- Pustaka pihak ketiga hanya boleh muncul di adapter: `discordgo` di `adapters/discord`,
-  driver SQLite di `cmd/heed/drivers.go`.
-- Selain itu hanya standard library: parser iCal, enkripsi, penjadwal, dan CLI (`flag`) ditulis
-  sendiri karena kecil dan mudah diuji.
-- Konfigurasi hanya dari environment pada tahap ini. Struktur bersarang (daftar kalender, kontak)
-  baru memerlukan YAML dan akan menambahkannya saat itu.
+- Business logic (`domain`, `reminder`, `app`) depends only on the interfaces in `ports`.
+- Third-party libraries appear only in adapters: `discordgo` in `adapters/discord` and the SQLite
+  driver in `cmd/heed/drivers.go`.
+- Everything else uses the standard library. The iCal parser, encryption, scheduler, and CLI
+  (`flag`) are implemented in-house because they are small and easy to test.
+- Configuration comes only from the environment at this stage. Nested structures such as calendar
+  lists and contacts will justify YAML when they arrive.
 
-## Konsekuensi
+## Consequences
 
-- Inti dapat diuji penuh tanpa jaringan, Discord, atau database sungguhan.
-- Permukaan dependensi kecil: lebih sedikit pembaruan keamanan, build cepat, image kecil.
-- Biayanya: ada kode kecil yang kita pelihara sendiri (parser iCal). Ruang lingkupnya sengaja
-  dibatasi pada subset yang dipakai Moodle, dan diuji.
+- The core is fully testable without a network, Discord, or a real database.
+- A small dependency surface means fewer security updates, faster builds, and a smaller image.
+- Some small code, such as the iCal parser, is maintained in-house. Its scope is deliberately
+  limited to the subset Moodle emits, and it is tested.

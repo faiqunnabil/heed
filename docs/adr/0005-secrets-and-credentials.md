@@ -1,25 +1,26 @@
-# ADR 0005: Kredensial dan secret
+# ADR 0005: Secrets and credentials
 
-**Status:** diterima
+**Status:** Accepted
 
-## Konteks
+## Context
 
-Password UB membuka banyak layanan. Token ekspor kalender Brone hanya membaca satu kalender
-dan bisa dicabut. Pesan Discord disimpan oleh Discord dan tidak cocok untuk membawa rahasia.
+A UB password unlocks many services. A Brone calendar export token can only read one calendar and
+can be revoked. Discord messages are retained by Discord and are unsuitable for carrying secrets.
 
-## Keputusan
+## Decision
 
-- **Pilih mekanisme dengan hak paling sedikit.** Tahap awal memakai URL ekspor kalender Moodle,
-  bukan password.
-- **Enkripsi saat disimpan:** AES-256-GCM, nama secret menjadi data tambahan terautentikasi
-  (blob yang disalin ke nama lain gagal dibuka). Kunci hanya dari environment
-  (`HEED_ENCRYPTION_KEY`), tidak pernah di database.
-- **Rahasia masuk lewat CLI di server** (`heed secret set`, dari stdin), bukan lewat chat.
-- **Tidak bocor lewat error.** Error dari `net/http` dan `net/url` memuat URL lengkap, jadi
-  dibuang sebelum dibungkus; ada test yang memastikannya.
-- **Kredensial yang lebih kuat (password SIAM, token Google) menunggu keputusan terpisah**
-  dan akan memakai `Vault` yang sama.
+- **Use the least-privileged mechanism available.** The initial release uses the Moodle calendar
+  export URL, not a password.
+- **Encrypt at rest** with AES-256-GCM, using the secret name as additional authenticated data so a
+  blob copied under another name fails to decrypt. The key comes only from the environment
+  (`HEED_ENCRYPTION_KEY`) and is never stored in the database.
+- **Secrets enter through the CLI on the server** (`heed secret set`, read from stdin), never
+  through chat.
+- **No leaks through errors.** Errors from `net/http` and `net/url` embed the full URL, so it is
+  stripped before wrapping, and a test enforces this.
+- **Stronger credentials (SIAM password, Google tokens) require a separate decision** and will use
+  the same `Vault`.
 
-## Konsekuensi
+## Consequences
 
-Kehilangan `HEED_ENCRYPTION_KEY` berarti secret harus dimasukkan ulang. Itu disengaja.
+Losing `HEED_ENCRYPTION_KEY` means every secret must be entered again. This is intentional.
