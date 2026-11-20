@@ -1,28 +1,28 @@
-# Checklist uji pertama
+# First-run checklist
 
-Bagian yang berinteraksi dengan Discord dan driver SQLite sungguhan baru bisa dibuktikan di mesin
-yang punya akses ke dependensinya. Jalankan urut; berhenti dan perbaiki di langkah pertama yang gagal.
+The Discord integration and the real SQLite driver can only be verified on a machine with access
+to those dependencies. Run the steps in order and stop at the first failure.
 
-## 1. Kompilasi dengan dependensi asli
+## 1. Build and check
 
 ```bash
-make tidy        # mengisi go.mod/go.sum dengan discordgo dan modernc.org/sqlite
-make check       # gofmt + vet + test -race
+make check       # gofmt, go vet, go test -race
 ```
 
-Kalau ada error kompilasi di `internal/adapters/discord`, itu hampir pasti perbedaan kecil
-antara versi `discordgo` yang terpasang dan yang diasumsikan kode (nama field atau signature).
-Perbaikannya terbatas pada paket itu.
+A compilation error in `internal/adapters/discord` almost always points to a small difference
+between the installed `discordgo` version and the API the code expects, such as a field name or a
+signature. The fix is confined to that package.
 
-## 2. Test SQLite sungguhan
+## 2. Real SQLite tests
 
 ```bash
 make integration
 ```
 
-Ini menguji migrasi, atomisitas `Apply`, log pengingat, dan `Vault` terhadap driver asli.
+This exercises migrations, the atomicity of `Apply`, the reminder log, and the `Vault` against the
+real driver.
 
-## 3. Uji data tanpa Discord
+## 3. Data check without Discord
 
 ```bash
 export HEED_ENCRYPTION_KEY=$(./bin/heed keygen | cut -d= -f2)
@@ -30,25 +30,25 @@ read -rs URL && printf %s "$URL" | ./bin/heed secret set brone_ical_url
 ./bin/heed sync --check
 ```
 
-Periksa hasilnya dengan **data Brone aslimu**, terutama:
+Inspect the output against **your real Brone data**, in particular:
 
-- Apakah `Title` terbaca baik? Moodle biasanya menambahkan akhiran seperti "is due"
-  (versi Indonesia: bisa berbeda). Kalau mengganggu, pembersihan judul ditambahkan di
-  `internal/source/brone` dengan fixture dari export aslimu.
-- Apakah `Course` terisi dari `CATEGORIES`? Bila kosong, lihat field mana yang membawa nama mata kuliah.
-- Apakah tenggat sama dengan yang tampil di Brone (zona waktu)?
+- Is `Title` clean? Moodle usually appends a suffix such as "is due", which may differ in the
+  Indonesian locale. If it is noisy, add title cleanup in `internal/source/brone` with a fixture
+  taken from your real export.
+- Is `Course` populated from `CATEGORIES`? If it is empty, find the field that carries the course name.
+- Do the deadlines match those shown in Brone, including the time zone?
 
-## 4. Uji di Discord
+## 4. Discord checks
 
-| Uji | Hasil yang diharapkan |
+| Check | Expected result |
 |---|---|
-| Jalankan bot | Log "discord ready"; `/ping`, `/status`, `/tugas` muncul di channel |
-| `/ping` dari channel lain | Ditolak dengan pesan "hanya melayani channel..." |
-| `/tugas` | Daftar tugas dengan sisa waktu |
-| Tunggu atau paksa satu pengingat (set `HEED_REMINDER_OFFSETS=30d`) | Embed + 4 tombol; kamu di-mention bila `HEED_DISCORD_OWNER_ID` diisi |
-| Tekan **Selesai** | Embed memudar, footer "Ditandai selesai", tombol hilang |
-| Tekan **Tunda 1 jam** | Footer menampilkan jam akhir penundaan; 1 jam kemudian muncul "Penundaan selesai" |
-| Restart bot | Tidak ada pengingat ganda untuk offset yang sudah terkirim |
-| Ubah URL kalender jadi salah | `/status` menampilkan ❌ dan **tidak** memuat token |
+| Start the bot | Log line "discord ready"; `/ping`, `/status`, and `/tugas` appear in the channel |
+| `/ping` from another channel | Rejected with an ephemeral "only serves channel..." message |
+| `/tugas` | Task list with time remaining |
+| Wait for or force a reminder (set `HEED_REMINDER_OFFSETS=30d`) | Embed with 4 buttons; you are mentioned when `HEED_DISCORD_OWNER_ID` is set |
+| Press **Selesai** | Embed is dimmed, footer reads "Ditandai selesai", buttons are removed |
+| Press **Tunda 1 jam** | Footer shows when the snooze ends; one hour later "Penundaan selesai" appears |
+| Restart the bot | No duplicate reminder for offsets already delivered |
+| Set an invalid calendar URL | `/status` shows ❌ and does **not** contain the token |
 
-Hal terakhir penting: pastikan token tidak muncul di log maupun di `/status`.
+The last check matters most: confirm the token appears neither in the logs nor in `/status`.
