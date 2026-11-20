@@ -1,0 +1,23 @@
+pre-commit:
+  parallel: true
+  commands:
+    fmt:
+      glob: "*.go"
+      run: golangci-lint fmt {staged_files}
+      stage_fixed: true
+    lint:
+      glob: "*.go"
+      run: golangci-lint run ./...
+    tidy:
+      glob: "go.{mod,sum}"
+      run: go mod tidy && git diff --exit-code go.mod go.sum
+
+commit-msg:
+  scripts:
+    conventional.sh:
+      runner: sh
+
+pre-push:
+  commands:
+    test:
+      run: go test ./...
