@@ -1,8 +1,3 @@
-// Package memory is an in-process implementation of the storage ports.
-//
-// It is used by tests and by `heed sync --dry-run`. It mirrors the semantics
-// of the SQLite implementation, including the uniqueness of (source,
-// external_id) and the effect of ChangeSet fields.
 package memory
 
 import (
@@ -18,14 +13,12 @@ import (
 	"heed/internal/secrets"
 )
 
-// Compile time checks.
 var (
 	_ ports.ItemRepository = (*Store)(nil)
 	_ ports.ReminderLog    = (*Store)(nil)
 	_ secrets.Store        = (*Store)(nil)
 )
 
-// Store keeps everything in memory. It is safe for concurrent use.
 type Store struct {
 	mu      sync.Mutex
 	nextID  int64
@@ -34,7 +27,6 @@ type Store struct {
 	secrets map[string][]byte
 }
 
-// New returns an empty Store.
 func New() *Store {
 	return &Store{
 		nextID:  1,
@@ -64,7 +56,6 @@ func byDue(a, b domain.Item) bool {
 	return a.ID < b.ID
 }
 
-// ListBySource implements ports.ItemRepository.
 func (s *Store) ListBySource(ctx context.Context, src domain.Source) ([]domain.Item, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -74,7 +65,6 @@ func (s *Store) ListBySource(ctx context.Context, src domain.Source) ([]domain.I
 	return s.collect(func(it domain.Item) bool { return it.Source == src }, byID), nil
 }
 
-// ListActive implements ports.ItemRepository.
 func (s *Store) ListActive(ctx context.Context) ([]domain.Item, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -84,7 +74,6 @@ func (s *Store) ListActive(ctx context.Context) ([]domain.Item, error) {
 	return s.collect(func(it domain.Item) bool { return it.Active() }, byDue), nil
 }
 
-// ListUpcoming implements ports.ItemRepository.
 func (s *Store) ListUpcoming(ctx context.Context, from, until time.Time, limit int) ([]domain.Item, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -100,7 +89,6 @@ func (s *Store) ListUpcoming(ctx context.Context, from, until time.Time, limit i
 	return out, nil
 }
 
-// Get implements ports.ItemRepository.
 func (s *Store) Get(ctx context.Context, id int64) (domain.Item, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.Item{}, err
@@ -114,8 +102,6 @@ func (s *Store) Get(ctx context.Context, id int64) (domain.Item, error) {
 	return it, nil
 }
 
-// Apply implements ports.ItemRepository. The change set is validated first
-// so that a failing Apply leaves the store untouched.
 func (s *Store) Apply(ctx context.Context, cs ports.ChangeSet) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -178,7 +164,6 @@ func (s *Store) Apply(ctx context.Context, cs ports.ChangeSet) error {
 	return nil
 }
 
-// SetStatus implements ports.ItemRepository.
 func (s *Store) SetStatus(ctx context.Context, id int64, st domain.Status, at time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -197,7 +182,6 @@ func (s *Store) SetStatus(ctx context.Context, id int64, st domain.Status, at ti
 	return nil
 }
 
-// SetSnooze implements ports.ItemRepository.
 func (s *Store) SetSnooze(ctx context.Context, id int64, until, at time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -213,7 +197,6 @@ func (s *Store) SetSnooze(ctx context.Context, id int64, until, at time.Time) er
 	return nil
 }
 
-// SentForActive implements ports.ReminderLog.
 func (s *Store) SentForActive(ctx context.Context) (reminder.Sent, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -233,7 +216,6 @@ func (s *Store) SentForActive(ctx context.Context) (reminder.Sent, error) {
 	return out, nil
 }
 
-// MarkSent implements ports.ReminderLog.
 func (s *Store) MarkSent(ctx context.Context, itemID int64, offsets []time.Duration, at time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -254,7 +236,6 @@ func (s *Store) MarkSent(ctx context.Context, itemID int64, offsets []time.Durat
 	return nil
 }
 
-// Unmark implements ports.ReminderLog.
 func (s *Store) Unmark(ctx context.Context, itemID int64, offsets []time.Duration) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -267,7 +248,6 @@ func (s *Store) Unmark(ctx context.Context, itemID int64, offsets []time.Duratio
 	return nil
 }
 
-// GetSecret implements secrets.Store.
 func (s *Store) GetSecret(ctx context.Context, name string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -281,7 +261,6 @@ func (s *Store) GetSecret(ctx context.Context, name string) ([]byte, error) {
 	return append([]byte(nil), b...), nil
 }
 
-// PutSecret implements secrets.Store.
 func (s *Store) PutSecret(ctx context.Context, name string, blob []byte, _ time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -292,7 +271,6 @@ func (s *Store) PutSecret(ctx context.Context, name string, blob []byte, _ time.
 	return nil
 }
 
-// DeleteSecret implements secrets.Store. Deleting a missing secret is not an error.
 func (s *Store) DeleteSecret(ctx context.Context, name string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -303,7 +281,6 @@ func (s *Store) DeleteSecret(ctx context.Context, name string) error {
 	return nil
 }
 
-// ListSecrets implements secrets.Store.
 func (s *Store) ListSecrets(ctx context.Context) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

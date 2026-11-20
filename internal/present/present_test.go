@@ -34,8 +34,7 @@ func TestDuration(t *testing.T) {
 }
 
 func TestDueLine(t *testing.T) {
-	// 2026-11-20 is a Friday.
-	tm := time.Date(2026, 11, 20, 16, 59, 0, 0, time.UTC) // 23:59 WIB
+	tm := time.Date(2026, 11, 20, 16, 59, 0, 0, time.UTC)
 	if got, want := present.DueLine(tm, wib), "Jum, 20 Nov 2026 23.59 WIB"; got != want {
 		t.Errorf("DueLine = %q, want %q", got, want)
 	}

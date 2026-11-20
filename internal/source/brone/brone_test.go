@@ -15,7 +15,6 @@ import (
 
 var wib = time.FixedZone("WIB", 7*3600)
 
-// feed is a SYNTHETIC calendar export (no real data).
 const feed = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//synthetic//EN\r\n" +
 	"BEGIN:VEVENT\r\nUID:1001@lms.example.test\r\nSUMMARY:Tugas 1 is due\r\n" +
 	"DESCRIPTION:<p>Kumpulkan &amp; unggah <b>PDF</b></p>\\n<p>Maks 10 MB</p>\r\n" +

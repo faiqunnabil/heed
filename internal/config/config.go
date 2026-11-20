@@ -1,9 +1,3 @@
-// Package config loads and validates runtime configuration.
-//
-// Configuration comes from environment variables only (twelve-factor style).
-// Credentials that belong to the user (Brone calendar URL, later SIAM and
-// Google tokens) are NOT configuration: they live encrypted in the database
-// and are managed with `heed secret`.
 package config
 
 import (
@@ -21,17 +15,13 @@ import (
 	"heed/internal/reminder"
 )
 
-// Mode selects which settings are mandatory.
 type Mode int
 
 const (
-	// ModeServe runs the long-lived bot. Discord settings are required.
 	ModeServe Mode = iota
-	// ModeCLI runs one-shot commands such as `heed secret` or `heed sync`.
 	ModeCLI
 )
 
-// Environment variable names.
 const (
 	EnvDiscordToken     = "HEED_DISCORD_TOKEN"
 	EnvDiscordGuildID   = "HEED_DISCORD_GUILD_ID"
@@ -50,7 +40,6 @@ const (
 	EnvBroneICalURL     = "HEED_BRONE_ICAL_URL"
 )
 
-// Config is the validated runtime configuration.
 type Config struct {
 	Discord       Discord
 	DataDir       string
@@ -59,20 +48,16 @@ type Config struct {
 	Reminder      Reminder
 	SyncInterval  time.Duration
 	Log           Log
-	// BroneICalURL is an optional fallback used when no `brone_ical_url`
-	// secret is stored in the database.
-	BroneICalURL string
+	BroneICalURL  string
 }
 
-// Discord holds chat platform settings.
 type Discord struct {
 	Token     string
-	GuildID   string // optional: register commands for one guild (instant) instead of globally
-	ChannelID string // the only channel the bot talks in
-	OwnerID   string // optional: the only user allowed to use the bot
+	GuildID   string
+	ChannelID string
+	OwnerID   string
 }
 
-// Reminder holds reminder settings.
 type Reminder struct {
 	Offsets      []time.Duration
 	Quiet        reminder.QuietHours
@@ -80,16 +65,13 @@ type Reminder struct {
 	TickInterval time.Duration
 }
 
-// Log holds logging settings.
 type Log struct {
 	Level slog.Level
 	JSON  bool
 }
 
-// DBPath returns the location of the SQLite database file.
 func (c Config) DBPath() string { return filepath.Join(c.DataDir, "heed.db") }
 
-// ReminderPolicy converts the settings to a reminder.Policy.
 func (c Config) ReminderPolicy() reminder.Policy {
 	return reminder.Policy{
 		Offsets:      c.Reminder.Offsets,
@@ -99,7 +81,6 @@ func (c Config) ReminderPolicy() reminder.Policy {
 	}
 }
 
-// NewLogger builds a slog.Logger writing to w.
 func (l Log) NewLogger(w io.Writer) *slog.Logger {
 	opts := &slog.HandlerOptions{Level: l.Level}
 	if l.JSON {
@@ -108,8 +89,6 @@ func (l Log) NewLogger(w io.Writer) *slog.Logger {
 	return slog.New(slog.NewTextHandler(w, opts))
 }
 
-// Load reads configuration through getenv (usually os.Getenv). All problems
-// are reported together so the user can fix them in one go.
 func Load(getenv func(string) string, mode Mode) (Config, error) {
 	var errs []error
 	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
@@ -124,7 +103,6 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 	c.DataDir = get(EnvDataDir, "./data")
 	c.BroneICalURL = get(EnvBroneICalURL, "")
 
-	// Timezone.
 	tz := get(EnvTimezone, "Asia/Jakarta")
 	loc, err := time.LoadLocation(tz)
 	if err != nil {
@@ -133,7 +111,6 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 	}
 	c.Timezone = loc
 
-	// Reminders.
 	offsets, err := ParseOffsets(get(EnvReminderOffsets, "3d,1d,3h"))
 	if err != nil {
 		fail("%s: %v", EnvReminderOffsets, err)
@@ -150,7 +127,6 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 	c.Reminder.TickInterval = parseDurationVar(get(EnvReminderTick, "1m"), EnvReminderTick, 10*time.Second, 10*time.Minute, &errs)
 	c.SyncInterval = parseDurationVar(get(EnvSyncInterval, "20m"), EnvSyncInterval, 5*time.Minute, 24*time.Hour, &errs)
 
-	// Logging.
 	switch strings.ToLower(get(EnvLogLevel, "info")) {
 	case "debug":
 		c.Log.Level = slog.LevelDebug
@@ -171,7 +147,6 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 		fail("%s: must be text or json", EnvLogFormat)
 	}
 
-	// Encryption key (needed by every mode that touches secrets).
 	rawKey := get(EnvEncryptionKey, "")
 	if rawKey == "" {
 		fail("%s is required (generate one with `heed keygen`)", EnvEncryptionKey)
@@ -181,7 +156,6 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 		c.EncryptionKey = key
 	}
 
-	// Discord.
 	c.Discord = Discord{
 		Token:     get(EnvDiscordToken, ""),
 		GuildID:   get(EnvDiscordGuildID, ""),
@@ -211,7 +185,6 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 
 var snowflake = regexp.MustCompile(`^\d{15,25}$`)
 
-// DecodeKey decodes a base64 encoded 32 byte key.
 func DecodeKey(s string) ([]byte, error) {
 	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
 	if err != nil {
@@ -236,9 +209,6 @@ func parseDurationVar(s, name string, min, max time.Duration, errs *[]error) tim
 
 var offsetRe = regexp.MustCompile(`^(\d+)([dhm])$`)
 
-// ParseOffsets parses a comma separated list such as "3d,1d,3h,30m".
-// Units: d (days), h (hours), m (minutes). The result is sorted from the
-// largest to the smallest offset and de-duplicated.
 func ParseOffsets(s string) ([]time.Duration, error) {
 	const maxOffset = 30 * 24 * time.Hour
 	seen := map[time.Duration]bool{}
@@ -276,7 +246,7 @@ func ParseOffsets(s string) ([]time.Duration, error) {
 	if len(out) == 0 {
 		return nil, errors.New("at least one offset is required")
 	}
-	for i := 1; i < len(out); i++ { // insertion sort, descending
+	for i := 1; i < len(out); i++ {
 		for j := i; j > 0 && out[j] > out[j-1]; j-- {
 			out[j], out[j-1] = out[j-1], out[j]
 		}
@@ -284,7 +254,6 @@ func ParseOffsets(s string) ([]time.Duration, error) {
 	return out, nil
 }
 
-// ParseQuietHours parses "HH:MM-HH:MM" or "off".
 func ParseQuietHours(s string) (reminder.QuietHours, error) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	if s == "off" || s == "none" || s == "" {

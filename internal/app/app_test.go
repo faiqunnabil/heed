@@ -88,12 +88,10 @@ func (e *env) itemByExt(t *testing.T, ext string) domain.Item {
 	return domain.Item{}
 }
 
-// ---- Syncer ---------------------------------------------------------------
-
 func TestSyncAddsAndIsIdempotent(t *testing.T) {
 	e := newEnv(
 		feedItem("a", t0.Add(48*time.Hour)),
-		feedItem("old", t0.Add(-72*time.Hour)), // long overdue: ignored
+		feedItem("old", t0.Add(-72*time.Hour)),
 		feedItem("b", t0.Add(5*time.Hour)),
 	)
 	rep := e.run(t)
@@ -126,7 +124,6 @@ func TestSyncUpdatesContentAndRearmsRemindersWhenDueChanges(t *testing.T) {
 	e := newEnv(feedItem("a", due))
 	e.run(t)
 
-	// Reminders fire and the user snoozes.
 	n := &fakeNotifier{}
 	rem := app.NewReminders(e.repo, e.repo, n, policy, e.clk, quiet)
 	if sent, err := rem.Tick(ctx); err != nil || sent != 1 {
@@ -134,7 +131,6 @@ func TestSyncUpdatesContentAndRearmsRemindersWhenDueChanges(t *testing.T) {
 	}
 	id := e.itemByExt(t, "a").ID
 
-	// Title only: reminders stay untouched.
 	e.src.items[0].Title = "Judul baru"
 	if rep := e.run(t); rep.Updated != 1 {
 		t.Fatalf("report: %+v", rep)
@@ -143,7 +139,6 @@ func TestSyncUpdatesContentAndRearmsRemindersWhenDueChanges(t *testing.T) {
 		t.Fatal("content change must not clear reminder history")
 	}
 
-	// Deadline moved: history cleared, so offsets can fire again.
 	e.src.items[0].DueAt = due.Add(30 * time.Hour)
 	if rep := e.run(t); rep.Updated != 1 {
 		t.Fatalf("report: %+v", rep)
@@ -160,7 +155,7 @@ func TestSyncRemovesAndReopens(t *testing.T) {
 	e := newEnv(feedItem("a", t0.Add(48*time.Hour)), feedItem("b", t0.Add(60*time.Hour)))
 	e.run(t)
 
-	e.src.items = e.src.items[:1] // b disappears
+	e.src.items = e.src.items[:1]
 	if rep := e.run(t); rep.Removed != 1 {
 		t.Fatalf("report: %+v", rep)
 	}
@@ -198,8 +193,6 @@ func TestSyncKeepsUserDecisionsAndPastItems(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Both vanish from the feed (a third item keeps the feed non-empty);
-	// "soon" is then already past its deadline.
 	e.src.items = []domain.Item{feedItem("other", t0.Add(90*time.Hour))}
 	e.clk.Advance(2 * time.Hour)
 	rep := e.run(t)
@@ -230,8 +223,6 @@ func TestSyncFetchErrorIsReportedAndRecorded(t *testing.T) {
 	}
 }
 
-// ---- Reminders ------------------------------------------------------------
-
 func newReminders(e *env) (*app.Reminders, *fakeNotifier) {
 	n := &fakeNotifier{}
 	return app.NewReminders(e.repo, e.repo, n, policy, e.clk, quiet), n
@@ -254,15 +245,15 @@ func TestRemindersFireOncePerOffset(t *testing.T) {
 	if tick() != 0 {
 		t.Fatal("80h before the deadline nothing is due")
 	}
-	e.clk.Advance(9 * time.Hour) // 71h left -> 72h offset
+	e.clk.Advance(9 * time.Hour)
 	if tick() != 1 || tick() != 0 {
 		t.Fatal("72h offset must fire exactly once")
 	}
-	e.clk.Advance(48 * time.Hour) // 23h left -> 24h offset
+	e.clk.Advance(48 * time.Hour)
 	if tick() != 1 {
 		t.Fatal("24h offset must fire")
 	}
-	e.clk.Advance(21 * time.Hour) // 2h left -> 3h offset
+	e.clk.Advance(21 * time.Hour)
 	if tick() != 1 || tick() != 0 {
 		t.Fatal("3h offset must fire exactly once")
 	}
@@ -292,7 +283,6 @@ func TestRemindersRetryAfterNotifierFailure(t *testing.T) {
 	}
 }
 
-// cancellingNotifier simulates a shutdown that arrives while a reminder is being sent.
 type cancellingNotifier struct{ cancel context.CancelFunc }
 
 func (n *cancellingNotifier) Notify(ctx context.Context, _ reminder.Decision) error {
@@ -310,7 +300,6 @@ func TestRemindersRollBackEvenWhenContextIsCancelledMidDelivery(t *testing.T) {
 		t.Fatal("expected the delivery to fail")
 	}
 
-	// After restart the reminder must still be pending.
 	rem2, n := newReminders(e)
 	if sent, err := rem2.Tick(context.Background()); err != nil || sent != 1 {
 		t.Fatalf("reminder was lost: sent=%d err=%v", sent, err)
@@ -368,8 +357,6 @@ func TestRemindersStopAfterComplete(t *testing.T) {
 	}
 }
 
-// ---- Tasks ----------------------------------------------------------------
-
 func TestTasksSnoozeRules(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(feedItem("a", t0.Add(40*time.Minute)))
@@ -383,7 +370,6 @@ func TestTasksSnoozeRules(t *testing.T) {
 		}
 	}
 
-	// 3h snooze on a deadline 40m away is clamped to deadline - 5m.
 	it, err := tasks.Snooze(ctx, id, 3*time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -392,13 +378,11 @@ func TestTasksSnoozeRules(t *testing.T) {
 		t.Errorf("SnoozedUntil = %v, want %v", it.SnoozedUntil, want)
 	}
 
-	// Too close to the deadline: refuse.
 	e.clk.Advance(37 * time.Minute)
 	if _, err := tasks.Snooze(ctx, id, time.Hour); !errors.Is(err, app.ErrTooCloseToDeadline) {
 		t.Errorf("err = %v, want ErrTooCloseToDeadline", err)
 	}
 
-	// Unknown and inactive items.
 	if _, err := tasks.Snooze(ctx, 999, time.Hour); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
@@ -447,7 +431,6 @@ func TestTasksCompleteDismissIdempotentAndUpcoming(t *testing.T) {
 	}
 }
 
-// Compile time proof that the memory store satisfies every port it is used for.
 var (
 	_ ports.ItemRepository = (*memory.Store)(nil)
 	_ ports.ReminderLog    = (*memory.Store)(nil)

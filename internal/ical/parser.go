@@ -1,9 +1,3 @@
-// Package ical is a small, dependency free reader for the subset of RFC 5545
-// (iCalendar) that Moodle's calendar export uses.
-//
-// It understands line unfolding, parameters, text escaping, UTC / TZID /
-// floating / all-day date values and ignores nested components such as
-// VTIMEZONE and VALARM. Recurrence rules are not expanded.
 package ical
 
 import (
@@ -14,11 +8,8 @@ import (
 	"time"
 )
 
-// ErrNotICalendar is returned when the input has no VCALENDAR component,
-// for example when a login page was served instead of the calendar.
 var ErrNotICalendar = errors.New("response is not an iCalendar document")
 
-// Event is a VEVENT.
 type Event struct {
 	UID         string
 	Summary     string
@@ -32,10 +23,9 @@ type Event struct {
 	AllDay      bool
 }
 
-// Result is the outcome of Parse.
 type Result struct {
 	Events  []Event
-	Skipped int // VEVENTs without UID or with an unusable start date
+	Skipped int
 }
 
 type property struct {
@@ -44,8 +34,6 @@ type property struct {
 	value  string
 }
 
-// Parse reads an iCalendar stream. Dates without a time zone are interpreted
-// in fallback.
 func Parse(r io.Reader, fallback *time.Location) (Result, error) {
 	if fallback == nil {
 		fallback = time.UTC
@@ -106,7 +94,6 @@ func Parse(r io.Reader, fallback *time.Location) (Result, error) {
 			continue
 		}
 
-		// Only properties that belong directly to a VEVENT are interesting.
 		if cur == nil || top() != "VEVENT" {
 			continue
 		}
@@ -154,7 +141,7 @@ func readUnfolded(r io.Reader) ([]string, error) {
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	var lines []string
 	for sc.Scan() {
-		line := sc.Text() // ScanLines already strips a trailing \r
+		line := sc.Text()
 		if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') && len(lines) > 0 {
 			lines[len(lines)-1] += line[1:]
 			continue
@@ -230,7 +217,7 @@ func unescape(s string) string {
 			switch s[i] {
 			case 'n', 'N':
 				b.WriteByte('\n')
-			default: // \\ \, \; and anything else: the escaped character itself
+			default:
 				b.WriteByte(s[i])
 			}
 			continue

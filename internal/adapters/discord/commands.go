@@ -12,10 +12,9 @@ import (
 )
 
 const (
-	listLimit = 15 // tasks shown by /tugas
+	listLimit = 15
 )
 
-// commands returns the slash command definitions.
 func commands() []*discordgo.ApplicationCommand {
 	return []*discordgo.ApplicationCommand{
 		{
@@ -57,7 +56,6 @@ func (b *Bot) handleCommand(ctx context.Context, i *discordgo.InteractionCreate)
 	}
 }
 
-// parseRange maps the /tugas "rentang" choice to a window and a title.
 func parseRange(v string) (time.Duration, string) {
 	switch v {
 	case "30d":

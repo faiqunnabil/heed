@@ -11,9 +11,6 @@ import (
 
 var wib = time.FixedZone("WIB", 7*3600)
 
-// fixture is a SYNTHETIC calendar written for these tests. It imitates the
-// shape of a Moodle export (UTC deadlines, CATEGORIES with the course) but
-// contains no real data.
 func fixture() string {
 	lines := []string{
 		"BEGIN:VCALENDAR",

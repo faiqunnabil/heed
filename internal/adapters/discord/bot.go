@@ -19,7 +19,6 @@ import (
 	"heed/internal/reminder"
 )
 
-// Deps are the collaborators of the bot.
 type Deps struct {
 	Tasks    *app.Tasks
 	Health   *app.Health
@@ -29,7 +28,6 @@ type Deps struct {
 	Logger   *slog.Logger
 }
 
-// Bot is the Discord adapter. It implements ports.Notifier.
 type Bot struct {
 	cfg     Config
 	deps    Deps
@@ -43,16 +41,13 @@ type Bot struct {
 
 var _ ports.Notifier = (*Bot)(nil)
 
-// interactionTimeout keeps handlers inside Discord's 3 second acknowledgement window.
 const interactionTimeout = 2500 * time.Millisecond
 
-// New creates a Bot. Nothing is sent until Start is called.
 func New(cfg Config, deps Deps) (*Bot, error) {
 	s, err := discordgo.New("Bot " + cfg.Token)
 	if err != nil {
 		return nil, fmt.Errorf("discord: %w", err)
 	}
-	// Slash commands and buttons need no privileged intent.
 	s.Identify.Intents = discordgo.IntentsGuilds
 
 	log := deps.Logger
@@ -65,8 +60,6 @@ func New(cfg Config, deps Deps) (*Bot, error) {
 	return b, nil
 }
 
-// Start connects to Discord and registers the slash commands. It returns once
-// the commands are registered, or when ctx ends or an error occurs.
 func (b *Bot) Start(ctx context.Context) error {
 	b.ctx = ctx
 	if err := b.session.Open(); err != nil {
@@ -88,7 +81,6 @@ func (b *Bot) Start(ctx context.Context) error {
 	}
 }
 
-// Close disconnects from Discord.
 func (b *Bot) Close() error { return b.session.Close() }
 
 func (b *Bot) onReady(_ *discordgo.Session, r *discordgo.Ready) {
@@ -102,7 +94,6 @@ func (b *Bot) onReady(_ *discordgo.Session, r *discordgo.Ready) {
 	b.readyOnce.Do(func() { b.ready <- err })
 }
 
-// Notify implements ports.Notifier: it posts a reminder with action buttons.
 func (b *Bot) Notify(ctx context.Context, d reminder.Decision) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -125,7 +116,7 @@ func (b *Bot) Notify(ctx context.Context, d reminder.Decision) error {
 		Embeds:     []*discordgo.MessageEmbed{embed},
 		Components: buttons(card.ItemID),
 	}
-	if b.cfg.OwnerID != "" { // a mention makes Discord push-notify the phone
+	if b.cfg.OwnerID != "" {
 		msg.Content = "<@" + b.cfg.OwnerID + ">"
 		msg.AllowedMentions = &discordgo.MessageAllowedMentions{Users: []string{b.cfg.OwnerID}}
 	}
@@ -134,8 +125,6 @@ func (b *Bot) Notify(ctx context.Context, d reminder.Decision) error {
 	}
 	return nil
 }
-
-// ---- interactions ---------------------------------------------------------
 
 func userID(i *discordgo.InteractionCreate) string {
 	if i.Member != nil && i.Member.User != nil {
@@ -195,7 +184,6 @@ func (b *Bot) replyEmbed(i *discordgo.InteractionCreate, embed *discordgo.Messag
 	})
 }
 
-// handleComponent processes a press on one of the reminder buttons.
 func (b *Bot) handleComponent(ctx context.Context, i *discordgo.InteractionCreate) {
 	id, act, err := parseCustomID(i.MessageComponentData().CustomID)
 	if err != nil {
@@ -224,8 +212,6 @@ func (b *Bot) handleComponent(ctx context.Context, i *discordgo.InteractionCreat
 		return
 	}
 
-	// Keep the original embed, stamp the outcome on it and drop the buttons so
-	// a reminder cannot be actioned twice.
 	var embeds []*discordgo.MessageEmbed
 	if i.Message != nil {
 		embeds = i.Message.Embeds
@@ -237,8 +223,9 @@ func (b *Bot) handleComponent(ctx context.Context, i *discordgo.InteractionCreat
 	b.respond(i, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseUpdateMessage,
 		Data: &discordgo.InteractionResponseData{
-			Embeds:     embeds,
-			Components: []discordgo.MessageComponent{}, // explicit empty list removes the buttons
+			Embeds: embeds,
+			// An explicit empty slice is required for Discord to remove the buttons.
+			Components: []discordgo.MessageComponent{},
 		},
 	})
 	b.log.Info("reminder action", "item", item.ID, "action", act)

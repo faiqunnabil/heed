@@ -1,8 +1,3 @@
-// Package brone reads deadlines from Brone (the Moodle based e-learning site
-// of Universitas Brawijaya) through Moodle's private calendar export URL.
-//
-// The export URL contains an authentication token, so it is treated as a
-// secret: it is never logged and never appears in error messages.
 package brone
 
 import (
@@ -23,15 +18,13 @@ import (
 )
 
 const (
-	maxBody        = 5 << 20 // 5 MiB is far more than any calendar export
+	maxBody        = 5 << 20
 	defaultTimeout = 30 * time.Second
 	maxDescription = 400
 )
 
-// URLProvider returns the secret calendar export URL.
 type URLProvider func(ctx context.Context) (string, error)
 
-// Source implements ports.Source for Brone.
 type Source struct {
 	url       URLProvider
 	loc       *time.Location
@@ -39,16 +32,12 @@ type Source struct {
 	userAgent string
 }
 
-// Option customises a Source.
 type Option func(*Source)
 
-// WithHTTPClient replaces the default HTTP client (used by tests).
 func WithHTTPClient(c *http.Client) Option { return func(s *Source) { s.client = c } }
 
-// WithUserAgent sets the User-Agent header.
 func WithUserAgent(ua string) Option { return func(s *Source) { s.userAgent = ua } }
 
-// New creates a Source. loc is used for dates without an explicit time zone.
 func New(urlProvider URLProvider, loc *time.Location, opts ...Option) *Source {
 	if loc == nil {
 		loc = time.UTC
@@ -74,17 +63,13 @@ func New(urlProvider URLProvider, loc *time.Location, opts ...Option) *Source {
 	return s
 }
 
-// Name implements ports.Source.
 func (s *Source) Name() domain.Source { return domain.SourceBrone }
 
-// Fetch implements ports.Source.
 func (s *Source) Fetch(ctx context.Context) ([]domain.Item, error) {
 	raw, err := s.url(ctx)
 	if err != nil {
 		return nil, err
 	}
-	// Errors from net/url and net/http embed the full URL (and therefore the
-	// token), so they are never wrapped directly.
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return nil, errors.New("brone: the calendar URL is not a valid URL")
@@ -102,6 +87,7 @@ func (s *Source) Fetch(ctx context.Context) ([]domain.Item, error) {
 
 	resp, err := s.client.Do(req)
 	if err != nil {
+		// net/http errors embed the tokenized URL, so it must be stripped before wrapping.
 		return nil, fmt.Errorf("brone: request failed: %w", withoutURL(err))
 	}
 	defer resp.Body.Close()
@@ -140,7 +126,6 @@ func (s *Source) toItem(ev ical.Event) (domain.Item, bool) {
 	}
 	due := ev.Start
 	if ev.AllDay {
-		// An all-day entry means "that day": remind relative to the end of it.
 		y, m, d := ev.Start.In(s.loc).Date()
 		due = time.Date(y, m, d, 23, 59, 0, 0, s.loc)
 	}
@@ -173,7 +158,6 @@ func withoutURL(err error) error {
 
 var tagRe = regexp.MustCompile(`<[^>]*>`)
 
-// cleanDescription strips HTML, collapses whitespace and truncates.
 func cleanDescription(s string) string {
 	s = tagRe.ReplaceAllString(s, " ")
 	s = html.UnescapeString(s)

@@ -26,8 +26,6 @@ func cmdKeygen(stdout io.Writer) error {
 	return nil
 }
 
-// cmdSync runs one synchronisation. With --check nothing is stored: it only
-// proves that the calendar URL works and shows what would be imported.
 func cmdSync(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -136,9 +134,6 @@ func cmdSecret(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// readSecret reads one line from stdin. Echo cannot be disabled without a
-// third party package, so interactive use shows a warning and the README
-// recommends piping the value instead.
 func readSecret(stdin io.Reader, stderr io.Writer, name string) (string, error) {
 	if f, ok := stdin.(*os.File); ok {
 		if fi, err := f.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
