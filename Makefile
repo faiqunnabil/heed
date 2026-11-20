@@ -1,4 +1,4 @@
-.PHONY: help tidy build run test race integration vet fmt check docker
+.PHONY: help tidy build run test race integration lint fmt check docker
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
@@ -24,16 +24,13 @@ race: ## Run unit tests with the race detector
 integration: ## Run SQLite integration tests
 	go test -race -tags integration ./internal/store/sqlite/
 
-vet: ## Run go vet
-	go vet ./...
+lint: ## Run golangci-lint
+	golangci-lint run ./...
 
 fmt: ## Format the code
-	gofmt -w .
+	golangci-lint fmt ./...
 
-check: ## Run all CI checks
-	test -z "$$(gofmt -l .)"
-	go vet ./...
-	go test -race ./...
+check: lint race ## Run lint and race-enabled tests
 
 docker: ## Build the Docker image
 	docker build --build-arg VERSION=$(VERSION) -t heed:$(VERSION) .
