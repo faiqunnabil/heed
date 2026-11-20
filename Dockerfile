@@ -6,18 +6,16 @@ COPY go.mod go.sum* ./
 RUN go mod download
 COPY . .
 ARG VERSION=dev
-# `go mod tidy` is a no-op when go.mod/go.sum are committed and tidy (CI enforces that);
-# on a fresh checkout it resolves the dependencies so Docker users need no local Go.
 RUN go mod tidy \
  && CGO_ENABLED=0 go build -trimpath \
         -ldflags "-s -w -X main.version=${VERSION}" \
         -o /out/heed ./cmd/heed \
  && mkdir /out/data
 
-# Distroless: no shell, no package manager, runs as a non-root user.
+# Distroless, non-root runtime.
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/heed /usr/local/bin/heed
-# The directory is created with the right owner so a fresh named volume is writable.
+# Pre-owned data directory so a fresh named volume is writable.
 COPY --from=build --chown=nonroot:nonroot /out/data /data
 ENV HEED_DATA_DIR=/data
 VOLUME ["/data"]

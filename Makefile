@@ -3,37 +3,37 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-help: ## Tampilkan target yang tersedia
+help: ## List available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
-tidy: ## Unduh dependensi dan rapikan go.mod/go.sum (wajib saat pertama kali)
+tidy: ## Sync go.mod and go.sum
 	go mod tidy
 
-build: ## Build binary ke ./bin/heed
+build: ## Build the binary into ./bin/heed
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/heed ./cmd/heed
 
-run: build ## Jalankan bot (baca konfigurasi dari .env)
+run: build ## Run the bot with configuration from .env
 	set -a; . ./.env; set +a; ./bin/heed serve
 
-test: ## Jalankan unit test
+test: ## Run unit tests
 	go test ./...
 
-race: ## Unit test dengan race detector
+race: ## Run unit tests with the race detector
 	go test -race ./...
 
-integration: ## Test SQLite sungguhan (butuh driver terunduh)
+integration: ## Run SQLite integration tests
 	go test -race -tags integration ./internal/store/sqlite/
 
-vet: ## go vet
+vet: ## Run go vet
 	go vet ./...
 
-fmt: ## Format kode
+fmt: ## Format the code
 	gofmt -w .
 
-check: ## Semua pemeriksaan yang dijalankan CI
+check: ## Run all CI checks
 	test -z "$$(gofmt -l .)"
 	go vet ./...
 	go test -race ./...
 
-docker: ## Build image Docker
+docker: ## Build the Docker image
 	docker build --build-arg VERSION=$(VERSION) -t heed:$(VERSION) .

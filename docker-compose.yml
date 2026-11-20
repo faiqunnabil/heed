@@ -1,12 +1,10 @@
-# Satu instance = satu orang. Untuk dua orang, jalankan dua salinan proyek ini
-# (folder, .env, bot Discord, dan volume terpisah) atau dua service dengan env_file berbeda.
+# One instance per person. Run a separate project per user with its own .env, bot, and volume.
 services:
   heed:
     build:
       context: .
       args:
         VERSION: dev
-    # Setelah image dipublikasikan, ganti `build` dengan: image: ghcr.io/<akun-kamu>/heed:latest
     restart: unless-stopped
     env_file: .env
     volumes:
