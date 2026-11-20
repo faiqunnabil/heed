@@ -85,7 +85,7 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-Tanpa Docker (butuh Go 1.24+):
+Tanpa Docker (butuh Go 1.26+):
 
 ```bash
 make tidy && make build && make run
