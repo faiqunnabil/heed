@@ -142,7 +142,7 @@ func readUnfolded(r io.Reader) ([]string, error) {
 	var lines []string
 	for sc.Scan() {
 		line := sc.Text()
-		if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') && len(lines) > 0 {
+		if line != "" && (line[0] == ' ' || line[0] == '\t') && len(lines) > 0 {
 			lines[len(lines)-1] += line[1:]
 			continue
 		}

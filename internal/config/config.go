@@ -196,13 +196,13 @@ func DecodeKey(s string) ([]byte, error) {
 	return b, nil
 }
 
-func parseDurationVar(s, name string, min, max time.Duration, errs *[]error) time.Duration {
+func parseDurationVar(s, name string, lo, hi time.Duration, errs *[]error) time.Duration {
 	d, err := time.ParseDuration(s)
 	switch {
 	case err != nil:
 		*errs = append(*errs, fmt.Errorf("%s: invalid duration %q", name, s))
-	case d < min || d > max:
-		*errs = append(*errs, fmt.Errorf("%s: must be between %s and %s", name, min, max))
+	case d < lo || d > hi:
+		*errs = append(*errs, fmt.Errorf("%s: must be between %s and %s", name, lo, hi))
 	}
 	return d
 }

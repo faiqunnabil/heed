@@ -23,11 +23,10 @@ jobs:
           go mod tidy
           git diff --exit-code go.mod go.sum
 
-      - name: gofmt
-        run: test -z "$(gofmt -l .)"
-
-      - name: vet
-        run: go vet ./...
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
 
       - name: unit tests
         run: go test -race ./...

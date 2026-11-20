@@ -1,6 +1,7 @@
 package main
 
 import (
-	_ "modernc.org/sqlite"
 	_ "time/tzdata"
+
+	_ "modernc.org/sqlite"
 )
