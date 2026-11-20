@@ -15,6 +15,7 @@ import (
 
 	"heed/internal/domain"
 	"heed/internal/ical"
+	"heed/internal/ports"
 )
 
 const (
@@ -72,10 +73,10 @@ func (s *Source) Fetch(ctx context.Context) ([]domain.Item, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return nil, errors.New("brone: the calendar URL is not a valid URL")
+		return nil, sourceErr(ports.ErrSourceNotConfigured, "brone: the calendar URL is not a valid URL", nil)
 	}
 	if u.Scheme != "https" {
-		return nil, errors.New("brone: the calendar URL must use https")
+		return nil, sourceErr(ports.ErrSourceNotConfigured, "brone: the calendar URL must use https", nil)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, http.NoBody)
@@ -88,16 +89,20 @@ func (s *Source) Fetch(ctx context.Context) ([]domain.Item, error) {
 	resp, err := s.client.Do(req)
 	if err != nil {
 		// net/http errors embed the tokenized URL, so it must be stripped before wrapping.
-		return nil, fmt.Errorf("brone: request failed: %w", withoutURL(err))
+		return nil, sourceErr(ports.ErrSourceUnavailable, "brone: request failed", withoutURL(err))
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("brone: unexpected HTTP status %d", resp.StatusCode)
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		return nil, sourceErr(ports.ErrSourceAuth, fmt.Sprintf("brone: HTTP status %d", resp.StatusCode), nil)
+	default:
+		return nil, sourceErr(ports.ErrSourceUnavailable, fmt.Sprintf("brone: HTTP status %d", resp.StatusCode), nil)
 	}
 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
-		return nil, fmt.Errorf("brone: reading response: %w", withoutURL(err))
+		return nil, sourceErr(ports.ErrSourceUnavailable, "brone: reading response", withoutURL(err))
 	}
 	if len(data) > maxBody {
 		return nil, errors.New("brone: response is unreasonably large")
@@ -105,7 +110,7 @@ func (s *Source) Fetch(ctx context.Context) ([]domain.Item, error) {
 
 	res, err := ical.Parse(bytes.NewReader(data), s.loc)
 	if errors.Is(err, ical.ErrNotICalendar) {
-		return nil, errors.New("brone: the URL did not return a calendar (has the export token been regenerated?)")
+		return nil, sourceErr(ports.ErrSourceAuth, "brone: the URL did not return a calendar (has the export token been regenerated?)", nil)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("brone: parsing calendar: %w", err)
@@ -142,6 +147,10 @@ func (s *Source) toItem(ev ical.Event) (domain.Item, bool) {
 		Description: cleanDescription(ev.Description),
 		DueAt:       due,
 	}, true
+}
+
+func sourceErr(kind error, msg string, err error) error {
+	return &ports.SourceError{Kind: kind, Msg: msg, Err: err}
 }
 
 func withoutURL(err error) error {

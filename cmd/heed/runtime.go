@@ -11,6 +11,7 @@ import (
 	"heed/internal/clock"
 	"heed/internal/config"
 	"heed/internal/domain"
+	"heed/internal/ports"
 	"heed/internal/secrets"
 	"heed/internal/source/brone"
 	"heed/internal/store/sqlite"
@@ -64,7 +65,10 @@ func (r *runtime) broneURL(ctx context.Context) (string, error) {
 		if r.cfg.BroneICalURL != "" {
 			return r.cfg.BroneICalURL, nil
 		}
-		return "", fmt.Errorf("URL kalender Brone belum diatur: jalankan `heed secret set %s`", secrets.NameBroneICalURL)
+		return "", &ports.SourceError{
+			Kind: ports.ErrSourceNotConfigured,
+			Msg:  fmt.Sprintf("URL kalender Brone belum diatur: jalankan `heed secret set %s`", secrets.NameBroneICalURL),
+		}
 	default:
 		return "", err
 	}

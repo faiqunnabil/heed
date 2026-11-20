@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"heed/internal/domain"
@@ -50,3 +51,24 @@ type ReminderLog interface {
 type Notifier interface {
 	Notify(ctx context.Context, d reminder.Decision) error
 }
+
+var (
+	ErrSourceNotConfigured = errors.New("source not configured")
+	ErrSourceAuth          = errors.New("source rejected the credentials")
+	ErrSourceUnavailable   = errors.New("source unavailable")
+)
+
+type SourceError struct {
+	Kind error
+	Msg  string
+	Err  error
+}
+
+func (e *SourceError) Error() string {
+	if e.Err != nil {
+		return e.Msg + ": " + e.Err.Error()
+	}
+	return e.Msg
+}
+
+func (e *SourceError) Unwrap() []error { return []error{e.Kind, e.Err} }

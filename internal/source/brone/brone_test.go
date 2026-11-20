@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"heed/internal/domain"
+	"heed/internal/ports"
 	"heed/internal/source/brone"
 )
 
@@ -202,5 +203,44 @@ func TestFetchMoodleExport(t *testing.T) {
 			got.URL != w.URL || got.Description != w.Description || !got.DueAt.Equal(w.DueAt) {
 			t.Errorf("item %d:\n got  %+v\n want %+v", i, got, w)
 		}
+	}
+}
+
+func TestFetchClassifiesFailures(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		url    func(srv string) string
+		want   error
+	}{
+		{"login page", http.StatusOK, "<html><form>Login</form></html>", nil, ports.ErrSourceAuth},
+		{"forbidden", http.StatusForbidden, "", nil, ports.ErrSourceAuth},
+		{"not found", http.StatusNotFound, "", nil, ports.ErrSourceAuth},
+		{"server error", http.StatusInternalServerError, "", nil, ports.ErrSourceUnavailable},
+		{"rate limited", http.StatusTooManyRequests, "", nil, ports.ErrSourceUnavailable},
+		{"plain http", http.StatusOK, feed, func(srv string) string { return strings.Replace(srv, "https://", "http://", 1) }, ports.ErrSourceNotConfigured},
+		{"not a url", http.StatusOK, feed, func(string) string { return "::" }, ports.ErrSourceNotConfigured},
+		{"unreachable", http.StatusOK, feed, func(string) string { return "https://127.0.0.1:1/export?token=SECRET" }, ports.ErrSourceUnavailable},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(c.status)
+				_, _ = w.Write([]byte(c.body))
+			}))
+			defer srv.Close()
+			u := srv.URL + "/export?token=SECRET"
+			if c.url != nil {
+				u = c.url(srv.URL)
+			}
+			_, err := brone.New(provider(u), wib, brone.WithHTTPClient(srv.Client())).Fetch(context.Background())
+			if !errors.Is(err, c.want) {
+				t.Fatalf("err = %v, want kind %v", err, c.want)
+			}
+			if strings.Contains(err.Error(), "SECRET") {
+				t.Fatalf("error leaks the token: %v", err)
+			}
+		})
 	}
 }
