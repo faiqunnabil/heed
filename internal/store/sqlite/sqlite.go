@@ -21,6 +21,7 @@ import (
 var (
 	_ ports.ItemRepository = (*DB)(nil)
 	_ ports.ReminderLog    = (*DB)(nil)
+	_ ports.SyncLog        = (*DB)(nil)
 	_ secrets.Store        = (*DB)(nil)
 )
 
@@ -347,4 +348,70 @@ func (d *DB) ListSecrets(ctx context.Context) ([]string, error) {
 		out = append(out, n)
 	}
 	return out, rows.Err()
+}
+
+const syncRunsKept = 1000
+
+const syncRunColumns = `source, started_at, duration_ms, ok, error,
+	fetched, added, updated, reopened, removed, ignored`
+
+func (d *DB) RecordSyncRun(ctx context.Context, r ports.SyncRun) error {
+	return d.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sync_runs (`+syncRunColumns+`)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			string(r.Source), toUnix(r.At), r.Duration.Milliseconds(), r.OK, r.Error,
+			r.Fetched, r.Added, r.Updated, r.Reopened, r.Removed, r.Ignored); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM sync_runs WHERE source = ? AND id NOT IN
+			(SELECT id FROM sync_runs WHERE source = ? ORDER BY id DESC LIMIT ?)`,
+			string(r.Source), string(r.Source), syncRunsKept)
+		return err
+	})
+}
+
+func (d *DB) RecentSyncRuns(ctx context.Context, src domain.Source, limit int) ([]ports.SyncRun, error) {
+	rows, err := d.db.QueryContext(ctx, `SELECT `+syncRunColumns+` FROM sync_runs
+		WHERE source = ? ORDER BY id DESC LIMIT ?`, string(src), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ports.SyncRun
+	for rows.Next() {
+		r, err := scanSyncRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (d *DB) LastSuccessfulSyncRun(ctx context.Context, src domain.Source) (ports.SyncRun, error) {
+	r, err := scanSyncRun(d.db.QueryRowContext(ctx, `SELECT `+syncRunColumns+` FROM sync_runs
+		WHERE source = ? AND ok = 1 ORDER BY id DESC LIMIT 1`, string(src)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return ports.SyncRun{}, domain.ErrNotFound
+	}
+	return r, err
+}
+
+type rowScanner interface{ Scan(dest ...any) error }
+
+func scanSyncRun(s rowScanner) (ports.SyncRun, error) {
+	var (
+		r        ports.SyncRun
+		src      string
+		started  int64
+		duration int64
+	)
+	if err := s.Scan(&src, &started, &duration, &r.OK, &r.Error,
+		&r.Fetched, &r.Added, &r.Updated, &r.Reopened, &r.Removed, &r.Ignored); err != nil {
+		return ports.SyncRun{}, err
+	}
+	r.Source = domain.Source(src)
+	r.At = fromUnix(started)
+	r.Duration = time.Duration(duration) * time.Millisecond
+	return r, nil
 }

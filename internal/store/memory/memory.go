@@ -16,6 +16,7 @@ import (
 var (
 	_ ports.ItemRepository = (*Store)(nil)
 	_ ports.ReminderLog    = (*Store)(nil)
+	_ ports.SyncLog        = (*Store)(nil)
 	_ secrets.Store        = (*Store)(nil)
 )
 
@@ -25,6 +26,7 @@ type Store struct {
 	items   map[int64]domain.Item
 	sent    map[int64]map[time.Duration]time.Time
 	secrets map[string][]byte
+	runs    []ports.SyncRun
 }
 
 func New() *Store {
@@ -293,4 +295,43 @@ func (s *Store) ListSecrets(ctx context.Context) ([]string, error) {
 	}
 	sort.Strings(names)
 	return names, nil
+}
+
+func (s *Store) RecordSyncRun(ctx context.Context, r ports.SyncRun) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.runs = append(s.runs, r)
+	return nil
+}
+
+func (s *Store) RecentSyncRuns(ctx context.Context, src domain.Source, limit int) ([]ports.SyncRun, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []ports.SyncRun
+	for i := len(s.runs) - 1; i >= 0 && len(out) < limit; i-- {
+		if s.runs[i].Source == src {
+			out = append(out, s.runs[i])
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) LastSuccessfulSyncRun(ctx context.Context, src domain.Source) (ports.SyncRun, error) {
+	if err := ctx.Err(); err != nil {
+		return ports.SyncRun{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := len(s.runs) - 1; i >= 0; i-- {
+		if s.runs[i].Source == src && s.runs[i].OK {
+			return s.runs[i], nil
+		}
+	}
+	return ports.SyncRun{}, domain.ErrNotFound
 }

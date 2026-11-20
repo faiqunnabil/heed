@@ -72,3 +72,23 @@ func (e *SourceError) Error() string {
 }
 
 func (e *SourceError) Unwrap() []error { return []error{e.Kind, e.Err} }
+
+type SyncRun struct {
+	Source   domain.Source
+	At       time.Time
+	Duration time.Duration
+	OK       bool
+	Error    string
+	Fetched  int
+	Added    int
+	Updated  int
+	Reopened int
+	Removed  int
+	Ignored  int
+}
+
+type SyncLog interface {
+	RecordSyncRun(ctx context.Context, run SyncRun) error
+	RecentSyncRuns(ctx context.Context, src domain.Source, limit int) ([]SyncRun, error)
+	LastSuccessfulSyncRun(ctx context.Context, src domain.Source) (SyncRun, error)
+}

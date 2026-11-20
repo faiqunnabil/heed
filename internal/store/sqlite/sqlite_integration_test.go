@@ -154,3 +154,53 @@ func TestSecretsThroughVault(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSyncRuns(t *testing.T) {
+	ctx := context.Background()
+	db := open(t)
+	t0 := time.Unix(1_795_000_000, 0)
+
+	if _, err := db.LastSuccessfulSyncRun(ctx, domain.SourceBrone); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("empty history: err = %v", err)
+	}
+
+	runs := []ports.SyncRun{
+		{Source: domain.SourceBrone, At: t0, Duration: 1500 * time.Millisecond, OK: true, Fetched: 5, Added: 2, Updated: 1, Reopened: 1, Removed: 1, Ignored: 3},
+		{Source: domain.SourceBrone, At: t0.Add(time.Minute), Duration: time.Second, Error: "fetch brone: boom"},
+		{Source: "other", At: t0.Add(2 * time.Minute), OK: true},
+	}
+	for _, r := range runs {
+		if err := db.RecordSyncRun(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	recent, err := db.RecentSyncRuns(ctx, domain.SourceBrone, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recent) != 2 || recent[0] != runs[1] || recent[1] != runs[0] {
+		t.Fatalf("recent = %+v", recent)
+	}
+	last, err := db.LastSuccessfulSyncRun(ctx, domain.SourceBrone)
+	if err != nil || last != runs[0] {
+		t.Fatalf("last success = %+v, %v", last, err)
+	}
+}
+
+func TestSyncRunsArePruned(t *testing.T) {
+	ctx := context.Background()
+	db := open(t)
+	for i := range 1005 {
+		if err := db.RecordSyncRun(ctx, ports.SyncRun{Source: domain.SourceBrone, At: time.Unix(int64(1_795_000_000+i), 0), OK: true, Fetched: i}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recent, err := db.RecentSyncRuns(ctx, domain.SourceBrone, 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recent) != 1000 || recent[0].Fetched != 1004 || recent[999].Fetched != 5 {
+		t.Fatalf("kept %d runs, newest %d, oldest %d", len(recent), recent[0].Fetched, recent[len(recent)-1].Fetched)
+	}
+}
