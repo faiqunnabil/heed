@@ -1,4 +1,4 @@
-.PHONY: help tidy build run test race integration lint fmt check docker
+.PHONY: help tidy build run test race integration vuln lint fmt check docker
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
@@ -23,6 +23,9 @@ race: ## Run unit tests with the race detector
 
 integration: ## Run SQLite integration tests
 	go test -race -tags integration ./internal/store/sqlite/
+
+vuln: ## Scan for known vulnerabilities
+	govulncheck ./...
 
 lint: ## Run golangci-lint
 	golangci-lint run ./...

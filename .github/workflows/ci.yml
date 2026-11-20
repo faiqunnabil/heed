@@ -2,8 +2,10 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
+  schedule:
+    - cron: "0 1 * * 1"
 
 permissions:
   contents: read
@@ -33,6 +35,18 @@ jobs:
 
       - name: integration tests (real SQLite)
         run: go test -race -tags integration ./internal/store/sqlite/
+
+  vulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
   docker:
     runs-on: ubuntu-latest
