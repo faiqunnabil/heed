@@ -1,0 +1,84 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
+
+	"ubot/internal/adapters/discord"
+	"ubot/internal/app"
+	"ubot/internal/config"
+	"ubot/internal/scheduler"
+)
+
+func cmdServe(stderr io.Writer) error {
+	cfg, err := loadConfig(config.ModeServe)
+	if err != nil {
+		return fmt.Errorf("konfigurasi tidak valid:\n%w", err)
+	}
+	log := cfg.Log.NewLogger(stderr)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	rt, err := newRuntime(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	defer rt.close()
+
+	bot, err := discord.New(discord.Config{
+		Token:     cfg.Discord.Token,
+		GuildID:   cfg.Discord.GuildID,
+		ChannelID: cfg.Discord.ChannelID,
+		OwnerID:   cfg.Discord.OwnerID,
+	}, discord.Deps{
+		Tasks:    rt.tasks,
+		Health:   rt.health,
+		Clock:    rt.clock,
+		Location: cfg.Timezone,
+		Version:  version,
+		Logger:   log,
+	})
+	if err != nil {
+		return err
+	}
+	if err := bot.Start(ctx); err != nil {
+		return err
+	}
+	defer func() { _ = bot.Close() }()
+
+	reminders := app.NewReminders(rt.db, rt.db, bot, cfg.ReminderPolicy(), rt.clock, log)
+
+	var wg sync.WaitGroup
+	run := func(every func(context.Context)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			every(ctx)
+		}()
+	}
+	run(func(ctx context.Context) {
+		scheduler.Every(ctx, "sync", cfg.SyncInterval, scheduler.Options{Immediately: true, Jitter: 0.1},
+			func(ctx context.Context) error { _, err := rt.syncer.Run(ctx); return err }, log)
+	})
+	run(func(ctx context.Context) {
+		scheduler.Every(ctx, "reminders", cfg.Reminder.TickInterval, scheduler.Options{Immediately: true},
+			func(ctx context.Context) error { _, err := reminders.Tick(ctx); return err }, log)
+	})
+
+	log.Info("ubot started",
+		"version", version,
+		"timezone", cfg.Timezone.String(),
+		"sync_interval", cfg.SyncInterval.String(),
+		"offsets", fmt.Sprint(cfg.Reminder.Offsets))
+
+	<-ctx.Done()
+	log.Info("shutting down")
+	wg.Wait()
+	return nil
+}
