@@ -28,6 +28,7 @@ type Deps struct {
 	Health   *app.Health
 	Syncer   SyncRunner
 	Settings *app.SettingsService
+	Brief    *app.Brief
 	Clock    clock.Clock
 	Location *time.Location
 	Version  string
@@ -46,8 +47,9 @@ type Bot struct {
 }
 
 var (
-	_ ports.Notifier = (*Bot)(nil)
-	_ ports.Alerter  = (*Bot)(nil)
+	_ ports.Notifier  = (*Bot)(nil)
+	_ ports.Alerter   = (*Bot)(nil)
+	_ app.BriefSender = (*Bot)(nil)
 )
 
 const interactionTimeout = 2500 * time.Millisecond
@@ -136,6 +138,23 @@ func (b *Bot) mentionOwner(ctx context.Context) bool {
 		return true
 	}
 	return st.Mention
+}
+
+func (b *Bot) SendBrief(ctx context.Context, c app.BriefContent) error {
+	card := present.BriefCard(c, b.deps.Clock.Now(), b.deps.Location)
+	return b.sendCard(ctx, card, 0)
+}
+
+func (b *Bot) sendCard(ctx context.Context, card present.Card, flags discordgo.MessageFlags) error {
+	msg := &discordgo.MessageSend{
+		Embeds:          []*discordgo.MessageEmbed{cardEmbed(card)},
+		AllowedMentions: &discordgo.MessageAllowedMentions{},
+		Flags:           flags,
+	}
+	if _, err := b.session.ChannelMessageSendComplex(b.cfg.ChannelID, msg, discordgo.WithContext(ctx)); err != nil {
+		return fmt.Errorf("discord: send message: %w", err)
+	}
+	return nil
 }
 
 func cardEmbed(card present.Card) *discordgo.MessageEmbed {

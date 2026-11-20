@@ -28,6 +28,7 @@ type runtime struct {
 	tasks    *app.Tasks
 	syncer   *app.Syncer
 	settings *app.SettingsService
+	brief    *app.Brief
 }
 
 func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runtime, error) {
@@ -53,6 +54,7 @@ func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runt
 	rt.tasks = app.NewTasks(db, clk)
 	rt.syncer = app.NewSyncer(rt.brone, db, db, clk, log)
 	rt.settings = app.NewSettingsService(db, app.DefaultSettings(cfg), clk, log)
+	rt.brief = app.NewBrief(db, db, rt.settings, clk, log)
 	return rt, nil
 }
 

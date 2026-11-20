@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 
 	"heed/internal/adapters/discord"
 	"heed/internal/app"
@@ -41,6 +42,7 @@ func cmdServe(stderr io.Writer) error {
 		Health:   rt.health,
 		Syncer:   rt.syncer,
 		Settings: rt.settings,
+		Brief:    rt.brief,
 		Clock:    rt.clock,
 		Location: cfg.Timezone,
 		Version:  version,
@@ -54,6 +56,7 @@ func cmdServe(stderr io.Writer) error {
 	}
 	defer func() { _ = bot.Close() }()
 	rt.syncer.SetAlerter(bot, cfg.NotifyAfter)
+	rt.brief.SetSender(bot)
 
 	reminders := app.NewReminders(rt.db, rt.db, bot, rt.settings, rt.clock, log)
 
@@ -72,6 +75,10 @@ func cmdServe(stderr io.Writer) error {
 	run(func(ctx context.Context) {
 		scheduler.Every(ctx, "reminders", cfg.Reminder.TickInterval, scheduler.Options{Immediately: true},
 			func(ctx context.Context) error { _, err := reminders.Tick(ctx); return err }, log)
+	})
+	run(func(ctx context.Context) {
+		scheduler.Every(ctx, "brief", time.Minute, scheduler.Options{Immediately: true},
+			func(ctx context.Context) error { _, err := rt.brief.Tick(ctx); return err }, log)
 	})
 
 	log.Info("heed started",

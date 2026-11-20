@@ -227,3 +227,21 @@ func TestSettingsStore(t *testing.T) {
 		t.Fatalf("after clear = %v", s)
 	}
 }
+
+func TestBriefLog(t *testing.T) {
+	ctx := context.Background()
+	db := open(t)
+	now := time.Unix(1_795_000_000, 0)
+	if ok, err := db.ClaimBrief(ctx, "2026-11-21", now); err != nil || !ok {
+		t.Fatalf("first claim = %v, %v", ok, err)
+	}
+	if ok, err := db.ClaimBrief(ctx, "2026-11-21", now); err != nil || ok {
+		t.Fatalf("second claim = %v, %v", ok, err)
+	}
+	if err := db.ReleaseBrief(ctx, "2026-11-21"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := db.ClaimBrief(ctx, "2026-11-21", now); !ok {
+		t.Fatal("claim after release must succeed")
+	}
+}

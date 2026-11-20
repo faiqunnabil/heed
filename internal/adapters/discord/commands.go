@@ -48,6 +48,10 @@ func commands() []*discordgo.ApplicationCommand {
 			Description: "Sinkronkan tugas dari Brone sekarang",
 		},
 		{
+			Name:        "brief",
+			Description: "Tampilkan ringkasan tugas hari ini dan 3 hari ke depan",
+		},
+		{
 			Name:        "pengaturan",
 			Description: "Lihat atau ubah pengaturan",
 			Options:     settingsOptions(),
@@ -95,6 +99,8 @@ func (b *Bot) handleCommand(ctx context.Context, i *discordgo.InteractionCreate)
 		b.cmdTugas(ctx, i, data)
 	case "sinkron":
 		b.cmdSinkron(ctx, i)
+	case "brief":
+		b.cmdBrief(ctx, i)
 	case "pengaturan":
 		b.cmdPengaturan(ctx, i, data)
 	case "bantuan":
@@ -245,6 +251,16 @@ func (b *Bot) cmdBantuan(i *discordgo.InteractionCreate) {
 		},
 		Footer: &discordgo.MessageEmbedFooter{Text: "Heed " + b.deps.Version},
 	}, true)
+}
+
+func (b *Bot) cmdBrief(ctx context.Context, i *discordgo.InteractionCreate) {
+	now := b.deps.Clock.Now()
+	content, err := b.deps.Brief.Compose(ctx, now, b.deps.Location)
+	if err != nil {
+		b.reply(i, b.userMessage(err), true)
+		return
+	}
+	b.replyEmbed(i, cardEmbed(present.BriefCard(content, now, b.deps.Location)), true)
 }
 
 func (b *Bot) cmdPengaturan(ctx context.Context, i *discordgo.InteractionCreate, data discordgo.ApplicationCommandInteractionData) {

@@ -103,3 +103,8 @@ type SettingsStore interface {
 	PutSetting(ctx context.Context, key, value string, at time.Time) error
 	ClearSettings(ctx context.Context) error
 }
+
+type BriefLog interface {
+	ClaimBrief(ctx context.Context, day string, at time.Time) (bool, error)
+	ReleaseBrief(ctx context.Context, day string) error
+}

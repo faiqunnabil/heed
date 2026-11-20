@@ -43,6 +43,9 @@ support are planned.
   3 hours, or dismiss it.
 - **Quiet hours.** Reminders are deferred between 23:00 and 06:00 by default, unless the deadline
   is less than 2 hours away. Deferred reminders are never dropped.
+- **Morning brief.** At 06:30 by default, one message lists what is due today and in the next three
+  days, plus overdue assignments. Empty briefs are skipped unless enabled, and the brief waits for
+  quiet hours to end.
 - **Deadline changes.** When a lecturer moves a deadline, reminders are re-armed against the new
   date.
 - **Settings from Discord.** Reminder offsets, quiet hours, the brief, and owner mentions can be
@@ -152,6 +155,7 @@ its most urgent offset, so several messages may arrive at once.
 | `/tugas [rentang]` | Upcoming assignments for the next 7 days (default), 30 days, or all |
 | `/status` | Version, uptime, time zone, open assignments, last sync, last success, and failure streak |
 | `/sinkron` | Sync from Brone now |
+| `/brief` | Today's and the next three days' assignments, on demand |
 | `/pengaturan lihat\|pengingat\|jam-tenang\|brief\|mention\|reset` | View or change settings |
 | `/bantuan` | Command list and enabled data sources |
 | `/ping` | Liveness check |
@@ -186,6 +190,7 @@ restores the environment defaults.
 | `HEED_QUIET_URGENT_WITHIN` | No | `2h` |
 | `HEED_SYNC_INTERVAL` | No | `20m` (minimum `5m`) |
 | `HEED_FAILURE_NOTIFY_AFTER` | No | `3` |
+| `HEED_BRIEF_TIME` | No | `06:30` (`off` to disable) |
 | `HEED_REMINDER_INTERVAL` | No | `1m` |
 | `HEED_LOG_LEVEL` | No | `info` |
 | `HEED_LOG_FORMAT` | No | `text` |

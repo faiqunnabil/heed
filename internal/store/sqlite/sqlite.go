@@ -23,6 +23,7 @@ var (
 	_ ports.ReminderLog    = (*DB)(nil)
 	_ ports.SyncLog        = (*DB)(nil)
 	_ ports.SettingsStore  = (*DB)(nil)
+	_ ports.BriefLog       = (*DB)(nil)
 	_ secrets.Store        = (*DB)(nil)
 )
 
@@ -443,5 +444,19 @@ func (d *DB) PutSetting(ctx context.Context, key, value string, at time.Time) er
 
 func (d *DB) ClearSettings(ctx context.Context) error {
 	_, err := d.db.ExecContext(ctx, `DELETE FROM settings`)
+	return err
+}
+
+func (d *DB) ClaimBrief(ctx context.Context, day string, at time.Time) (bool, error) {
+	res, err := d.db.ExecContext(ctx, `INSERT OR IGNORE INTO brief_log (day, sent_at) VALUES (?, ?)`, day, toUnix(at))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+func (d *DB) ReleaseBrief(ctx context.Context, day string) error {
+	_, err := d.db.ExecContext(ctx, `DELETE FROM brief_log WHERE day = ?`, day)
 	return err
 }
