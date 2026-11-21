@@ -13,8 +13,7 @@ Universitas Brawijaya, and pushes timely reminders to a private Discord channel.
 their own instance with their own bot, database, and encryption key, so no credentials are ever
 shared with a third party. Brone access uses the Moodle calendar export URL, never a password.
 
-The bot interface is in Indonesian. Class schedules, attendance reminders, and Google Calendar
-support are planned.
+Class schedules, attendance reminders, and Google Calendar support are planned.
 
 > Independent project, not affiliated with Universitas Brawijaya.
 
@@ -38,9 +37,9 @@ support are planned.
   minutes by default. An empty or invalid feed is never treated as "every assignment was deleted".
 - **Tiered reminders.** Reminders fire 3 days, 1 day, and 3 hours before a deadline by default.
   When several offsets elapse at once, only the most urgent one is sent.
-- **Actionable cards.** Each reminder is an embed with the course, an absolute and relative
-  deadline in WIB, WITA, or WIT, a link to Brone, and buttons to mark it done, snooze it for 1 or
-  3 hours, or dismiss it.
+- **Actionable cards.** Each reminder is a color-coded card with the course, a live countdown,
+  the exact deadline in your own time zone, a link to Brone, and buttons to mark it done, snooze it
+  for 1 or 3 hours, or dismiss it.
 - **Quiet hours.** Reminders are deferred between 23:00 and 06:00 by default, unless the deadline
   is less than 2 hours away. Deferred reminders are never dropped.
 - **Morning brief.** At 06:30 by default, one message lists what is due today and in the next three
@@ -49,7 +48,7 @@ support are planned.
 - **Change notices.** New assignments and moved deadlines are posted as a silent message, and
   reminders are re-armed against the new date. The initial import is never announced.
 - **Settings from Discord.** Reminder offsets, quiet hours, the brief, and owner mentions can be
-  changed with `/pengaturan` and take effect without a restart. Stored values override the
+  changed with `/settings` and take effect without a restart. Stored values override the
   environment defaults.
 - **Sync monitoring.** Every sync is recorded. After three consecutive failures (configurable),
   the owner gets one alert with a concrete fix, such as regenerating the calendar URL, and a short
@@ -152,13 +151,16 @@ its most urgent offset, so several messages may arrive at once.
 
 | Command | Description |
 |---|---|
-| `/tugas [rentang]` | Upcoming assignments for the next 7 days (default), 30 days, or all |
-| `/status` | Version, uptime, time zone, open assignments, last sync, last success, and failure streak |
-| `/sinkron` | Sync from Brone now |
-| `/brief` | Today's and the next three days' assignments, on demand |
-| `/pengaturan lihat\|pengingat\|jam-tenang\|brief\|mention\|reset` | View or change settings |
-| `/bantuan` | Command list and enabled data sources |
+| `/tasks [range]` | Upcoming tasks for the next 7 days (default), 30 days, or all |
+| `/brief` | Today's tasks and the next three days, on demand |
+| `/sync` | Sync from Brone now |
+| `/status` | Open tasks, uptime, last sync, last success, and failure streak |
+| `/settings view\|reminders\|quiet-hours\|brief\|mentions\|reset` | View or change settings |
+| `/help` | Command list and data sources |
 | `/ping` | Liveness check |
+
+All replies are visible only to you. Times use Discord's native timestamps, so they appear in your
+own time zone and update live ("in 2 days").
 
 ### CLI
 
@@ -174,7 +176,7 @@ its most urgent offset, so several messages may arrive at once.
 
 All configuration is read from environment variables and validated at startup; every problem is
 reported in a single message. See [.env.example](.env.example) for the annotated list. Values
-changed with `/pengaturan` are stored in the database and take precedence; `/pengaturan reset`
+changed with `/settings` are stored in the database and take precedence; `/settings reset`
 restores the environment defaults.
 
 | Variable | Required | Default |
@@ -228,7 +230,7 @@ heed/
 │   ├── reminder/             Pure reminder engine
 │   ├── ports/                Interfaces to the outside world
 │   ├── app/                  Use cases: Syncer, Reminders, Tasks, Health
-│   ├── present/              Indonesian text and card formatting
+│   ├── present/              Message and card formatting
 │   ├── config/               Environment parsing and validation
 │   ├── secrets/              AES-256-GCM encryption and vault
 │   ├── ical/                 iCalendar parser

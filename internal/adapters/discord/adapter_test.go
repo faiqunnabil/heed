@@ -3,6 +3,8 @@ package discord
 import (
 	"testing"
 	"time"
+
+	"github.com/bwmarrin/discordgo"
 )
 
 func TestAuthorized(t *testing.T) {
@@ -88,7 +90,7 @@ func TestCommandDefinitions(t *testing.T) {
 		}
 		seen[c.Name] = true
 	}
-	for _, want := range []string{"ping", "status", "tugas"} {
+	for _, want := range []string{"tasks", "brief", "sync", "status", "settings", "help", "ping"} {
 		if !seen[want] {
 			t.Errorf("missing command /%s", want)
 		}
@@ -99,5 +101,34 @@ func TestButtonsCarryTheItemID(t *testing.T) {
 	rows := buttons(7)
 	if len(rows) != 1 {
 		t.Fatalf("rows = %d, want 1", len(rows))
+	}
+}
+
+func TestHelpMatchesRegisteredCommands(t *testing.T) {
+	registered := map[string]bool{}
+	for _, c := range commands() {
+		if len(c.Options) > 0 && c.Options[0].Type == discordgo.ApplicationCommandOptionSubCommand {
+			for _, sub := range c.Options {
+				registered[c.Name+" "+sub.Name] = true
+			}
+			continue
+		}
+		registered[c.Name] = true
+	}
+
+	documented := map[string]bool{}
+	groups, order := helpGroups()
+	for _, g := range order {
+		for _, cmd := range groups[g] {
+			documented[cmd.Name] = true
+			if !registered[cmd.Name] {
+				t.Errorf("/help lists /%s, which is not registered", cmd.Name)
+			}
+		}
+	}
+	for name := range registered {
+		if !documented[name] {
+			t.Errorf("/%s is registered but missing from /help", name)
+		}
 	}
 }

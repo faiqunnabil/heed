@@ -107,24 +107,42 @@ func (b *Bot) onReady(_ *discordgo.Session, r *discordgo.Ready) {
 }
 
 func (b *Bot) Notify(ctx context.Context, d reminder.Decision) error {
+	card := present.ReminderCard(d)
+	return b.send(ctx, card, b.mentionOwner(ctx), buttons(card.ItemID), 0)
+}
+
+func (b *Bot) SendBrief(ctx context.Context, c app.BriefContent) error {
+	return b.send(ctx, present.BriefCard(c, b.deps.Clock.Now(), b.deps.Location), false, nil, 0)
+}
+
+func (b *Bot) NotifyChanges(ctx context.Context, src domain.Source, c app.SyncChanges) error {
+	return b.send(ctx, present.ChangesCard(src, c), false, nil, discordgo.MessageFlagsSuppressNotifications)
+}
+
+func (b *Bot) SyncFailing(ctx context.Context, src domain.Source, failures int, cause error) error {
+	return b.send(ctx, present.SyncFailingCard(src, failures, cause), true, nil, 0)
+}
+
+func (b *Bot) SyncRecovered(ctx context.Context, src domain.Source, failures int) error {
+	return b.send(ctx, present.SyncRecoveredCard(src, failures), false, nil, 0)
+}
+
+func (b *Bot) send(ctx context.Context, card present.Card, mention bool, components []discordgo.MessageComponent, flags discordgo.MessageFlags) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	card := present.ReminderCard(d, b.deps.Location)
-	embed := cardEmbed(card)
-	embed.Timestamp = d.At.UTC().Format(time.RFC3339)
-
 	msg := &discordgo.MessageSend{
-		Embeds:          []*discordgo.MessageEmbed{embed},
-		Components:      buttons(card.ItemID),
+		Embeds:          []*discordgo.MessageEmbed{cardEmbed(card)},
+		Components:      components,
 		AllowedMentions: &discordgo.MessageAllowedMentions{},
+		Flags:           flags,
 	}
-	if b.cfg.OwnerID != "" && b.mentionOwner(ctx) {
+	if mention && b.cfg.OwnerID != "" {
 		msg.Content = "<@" + b.cfg.OwnerID + ">"
 		msg.AllowedMentions.Users = []string{b.cfg.OwnerID}
 	}
 	if _, err := b.session.ChannelMessageSendComplex(b.cfg.ChannelID, msg, discordgo.WithContext(ctx)); err != nil {
-		return fmt.Errorf("discord: send reminder: %w", err)
+		return fmt.Errorf("discord: send message: %w", err)
 	}
 	return nil
 }
@@ -141,28 +159,6 @@ func (b *Bot) mentionOwner(ctx context.Context) bool {
 	return st.Mention
 }
 
-func (b *Bot) SendBrief(ctx context.Context, c app.BriefContent) error {
-	card := present.BriefCard(c, b.deps.Clock.Now(), b.deps.Location)
-	return b.sendCard(ctx, card, 0)
-}
-
-func (b *Bot) NotifyChanges(ctx context.Context, src domain.Source, c app.SyncChanges) error {
-	card := present.ChangesCard(src, c, b.deps.Clock.Now(), b.deps.Location)
-	return b.sendCard(ctx, card, discordgo.MessageFlagsSuppressNotifications)
-}
-
-func (b *Bot) sendCard(ctx context.Context, card present.Card, flags discordgo.MessageFlags) error {
-	msg := &discordgo.MessageSend{
-		Embeds:          []*discordgo.MessageEmbed{cardEmbed(card)},
-		AllowedMentions: &discordgo.MessageAllowedMentions{},
-		Flags:           flags,
-	}
-	if _, err := b.session.ChannelMessageSendComplex(b.cfg.ChannelID, msg, discordgo.WithContext(ctx)); err != nil {
-		return fmt.Errorf("discord: send message: %w", err)
-	}
-	return nil
-}
-
 func cardEmbed(card present.Card) *discordgo.MessageEmbed {
 	embed := &discordgo.MessageEmbed{
 		Title:       card.Title,
@@ -175,33 +171,13 @@ func cardEmbed(card present.Card) *discordgo.MessageEmbed {
 	for _, f := range card.Fields {
 		embed.Fields = append(embed.Fields, &discordgo.MessageEmbedField{Name: f.Name, Value: f.Value, Inline: f.Inline})
 	}
+	if card.Footer != "" {
+		embed.Footer = &discordgo.MessageEmbedFooter{Text: card.Footer}
+	}
+	if !card.Timestamp.IsZero() {
+		embed.Timestamp = card.Timestamp.UTC().Format(time.RFC3339)
+	}
 	return embed
-}
-
-func (b *Bot) SyncFailing(ctx context.Context, src domain.Source, failures int, cause error) error {
-	return b.sendAlert(ctx, present.SyncFailingAlert(src, failures, cause))
-}
-
-func (b *Bot) SyncRecovered(ctx context.Context, src domain.Source, failures int) error {
-	return b.sendAlert(ctx, present.SyncRecoveredAlert(src, failures))
-}
-
-func (b *Bot) sendAlert(ctx context.Context, text string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	msg := &discordgo.MessageSend{
-		Content:         text,
-		AllowedMentions: &discordgo.MessageAllowedMentions{},
-	}
-	if b.cfg.OwnerID != "" {
-		msg.Content = "<@" + b.cfg.OwnerID + "> " + text
-		msg.AllowedMentions.Users = []string{b.cfg.OwnerID}
-	}
-	if _, err := b.session.ChannelMessageSendComplex(b.cfg.ChannelID, msg, discordgo.WithContext(ctx)); err != nil {
-		return fmt.Errorf("discord: send alert: %w", err)
-	}
-	return nil
 }
 
 func userID(i *discordgo.InteractionCreate) string {
@@ -223,7 +199,7 @@ func (b *Bot) onInteraction(_ *discordgo.Session, i *discordgo.InteractionCreate
 	defer cancel()
 
 	if !Authorized(b.cfg, i.ChannelID, userID(i)) {
-		b.reply(i, "Bot ini hanya melayani channel dan pemiliknya.", true)
+		b.replyText(i, "🔒 Heed only responds to its owner in its own channel.")
 		return
 	}
 	switch i.Type {
@@ -240,55 +216,49 @@ func (b *Bot) respond(i *discordgo.InteractionCreate, resp *discordgo.Interactio
 	}
 }
 
-func (b *Bot) reply(i *discordgo.InteractionCreate, content string, ephemeral bool) {
-	data := &discordgo.InteractionResponseData{Content: content}
-	if ephemeral {
-		data.Flags = discordgo.MessageFlagsEphemeral
-	}
+func (b *Bot) replyText(i *discordgo.InteractionCreate, content string) {
 	b.respond(i, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: data,
+		Data: &discordgo.InteractionResponseData{Content: content, Flags: discordgo.MessageFlagsEphemeral},
 	})
 }
 
-func (b *Bot) replyEmbed(i *discordgo.InteractionCreate, embed *discordgo.MessageEmbed, ephemeral bool) {
-	data := &discordgo.InteractionResponseData{Embeds: []*discordgo.MessageEmbed{embed}}
-	if ephemeral {
-		data.Flags = discordgo.MessageFlagsEphemeral
-	}
+func (b *Bot) replyCard(i *discordgo.InteractionCreate, card present.Card) {
 	b.respond(i, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: data,
+		Data: &discordgo.InteractionResponseData{
+			Embeds: []*discordgo.MessageEmbed{cardEmbed(card)},
+			Flags:  discordgo.MessageFlagsEphemeral,
+		},
 	})
+}
+
+func (b *Bot) replyError(i *discordgo.InteractionCreate, err error) {
+	b.replyText(i, "❌ "+b.userMessage(err))
 }
 
 func (b *Bot) handleComponent(ctx context.Context, i *discordgo.InteractionCreate) {
 	id, act, err := parseCustomID(i.MessageComponentData().CustomID)
 	if err != nil {
-		b.reply(i, "Tombol ini tidak dikenali.", true)
+		b.replyText(i, "❌ This button is no longer recognized.")
 		return
 	}
 
-	var (
-		item domain.Item
-		note string
-	)
+	var item domain.Item
 	switch act {
 	case actionDone:
 		item, err = b.deps.Tasks.Complete(ctx, id)
-		note = "✅ Ditandai selesai"
 	case actionDismiss:
 		item, err = b.deps.Tasks.Dismiss(ctx, id)
-		note = "🙈 Diabaikan"
 	default:
 		d, _ := act.snoozeFor()
 		item, err = b.deps.Tasks.Snooze(ctx, id, d)
-		note = "⏰ Ditunda sampai " + item.SnoozedUntil.In(b.deps.Location).Format("15.04")
 	}
 	if err != nil {
-		b.reply(i, b.userMessage(err), true)
+		b.replyError(i, err)
 		return
 	}
+	note := present.ActionNote(act == actionDone, act == actionDismiss, item.SnoozedUntil, b.deps.Location)
 
 	var embeds []*discordgo.MessageEmbed
 	if i.Message != nil {
@@ -296,7 +266,7 @@ func (b *Bot) handleComponent(ctx context.Context, i *discordgo.InteractionCreat
 	}
 	if len(embeds) > 0 {
 		embeds[0].Footer = &discordgo.MessageEmbedFooter{Text: note}
-		embeds[0].Color = colorDone
+		embeds[0].Color = levelColor(present.LevelMuted)
 	}
 	b.respond(i, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseUpdateMessage,
@@ -312,16 +282,16 @@ func (b *Bot) handleComponent(ctx context.Context, i *discordgo.InteractionCreat
 func (b *Bot) userMessage(err error) string {
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		return "Tugas tidak ditemukan. Mungkin sudah dihapus dari Brone."
+		return "Task not found. It may have been removed from Brone."
 	case errors.Is(err, app.ErrNotActive):
-		return "Tugas ini sudah tidak aktif."
+		return "This task is no longer active."
 	case errors.Is(err, app.ErrTooCloseToDeadline):
-		return "Tenggatnya sudah terlalu dekat untuk ditunda."
+		return "The deadline is too close to snooze."
 	}
 	var invalid *app.InvalidSettingError
 	if errors.As(err, &invalid) {
-		return "Nilai tidak valid. " + present.SettingExample(invalid.Key)
+		return "That value is not valid. " + present.SettingExample(invalid.Key)
 	}
 	b.log.Error("interaction failed", "error", err)
-	return "Terjadi kesalahan. Coba lagi sebentar lagi."
+	return "Something went wrong. Please try again in a moment."
 }

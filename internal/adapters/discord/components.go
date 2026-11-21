@@ -55,25 +55,33 @@ func parseCustomID(s string) (int64, action, error) {
 func buttons(itemID int64) []discordgo.MessageComponent {
 	return []discordgo.MessageComponent{
 		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
-			discordgo.Button{Label: "✅ Selesai", Style: discordgo.SuccessButton, CustomID: customID(itemID, actionDone)},
-			discordgo.Button{Label: "⏰ Tunda 1 jam", Style: discordgo.SecondaryButton, CustomID: customID(itemID, actionSnooze1h)},
-			discordgo.Button{Label: "⏰ Tunda 3 jam", Style: discordgo.SecondaryButton, CustomID: customID(itemID, actionSnooze3h)},
-			discordgo.Button{Label: "🙈 Abaikan", Style: discordgo.DangerButton, CustomID: customID(itemID, actionDismiss)},
+			discordgo.Button{Label: "Done", Emoji: &discordgo.ComponentEmoji{Name: "✅"}, Style: discordgo.SuccessButton, CustomID: customID(itemID, actionDone)},
+			discordgo.Button{Label: "Snooze 1h", Emoji: &discordgo.ComponentEmoji{Name: "⏰"}, Style: discordgo.SecondaryButton, CustomID: customID(itemID, actionSnooze1h)},
+			discordgo.Button{Label: "Snooze 3h", Emoji: &discordgo.ComponentEmoji{Name: "⏰"}, Style: discordgo.SecondaryButton, CustomID: customID(itemID, actionSnooze3h)},
+			discordgo.Button{Label: "Dismiss", Emoji: &discordgo.ComponentEmoji{Name: "🙈"}, Style: discordgo.SecondaryButton, CustomID: customID(itemID, actionDismiss)},
 		}},
 	}
 }
 
 const (
-	colorInfo   = 0x3498DB
-	colorWarn   = 0xF39C12
-	colorUrgent = 0xE74C3C
-	colorDone   = 0x95A5A6
+	colorInfo    = 0x5865F2
+	colorSuccess = 0x57F287
+	colorError   = 0xED4245
+	colorWarn    = 0xFEE75C
+	colorUrgent  = 0xED4245
+	colorMuted   = 0x4F545C
 )
 
 func levelColor(l present.Level) int {
 	switch l {
 	case present.LevelUrgent:
 		return colorUrgent
+	case present.LevelSuccess:
+		return colorSuccess
+	case present.LevelError:
+		return colorError
+	case present.LevelMuted:
+		return colorMuted
 	case present.LevelWarn:
 		return colorWarn
 	default:
