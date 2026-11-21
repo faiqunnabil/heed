@@ -18,8 +18,7 @@ func validKey() string { return base64.StdEncoding.EncodeToString(make([]byte, 3
 
 func TestLoadDefaults(t *testing.T) {
 	c, err := config.Load(env(map[string]string{
-		config.EnvDiscordToken:     "tok",
-		config.EnvDiscordChannelID: "123456789012345678",
+		config.EnvDiscordToken: "tok",
 	}), config.ModeServe)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -58,18 +57,19 @@ func TestLoadDefaults(t *testing.T) {
 
 func TestLoadReportsAllProblems(t *testing.T) {
 	_, err := config.Load(env(map[string]string{
-		config.EnvTimezone:        "Mars/Olympus",
-		config.EnvReminderOffsets: "banana",
-		config.EnvSyncInterval:    "1s",
-		config.EnvFailureNotify:   "0",
-		config.EnvBriefTime:       "pagi",
+		config.EnvTimezone:         "Mars/Olympus",
+		config.EnvReminderOffsets:  "banana",
+		config.EnvSyncInterval:     "1s",
+		config.EnvFailureNotify:    "0",
+		config.EnvBriefTime:        "pagi",
+		config.EnvDiscordChannelID: "123456789012345678",
 	}), config.ModeServe)
 	if err == nil {
 		t.Fatal("expected an error")
 	}
 	for _, want := range []string{
 		config.EnvTimezone, config.EnvReminderOffsets, config.EnvSyncInterval, config.EnvFailureNotify, config.EnvBriefTime,
-		config.EnvDiscordToken, config.EnvDiscordChannelID,
+		config.EnvDiscordToken, config.EnvDiscordOwnerID,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %s:\n%v", want, err)

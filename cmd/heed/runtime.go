@@ -18,17 +18,19 @@ import (
 )
 
 type runtime struct {
-	cfg      config.Config
-	log      *slog.Logger
-	clock    clock.Clock
-	db       *sqlite.DB
-	vault    *secrets.Vault
-	brone    *brone.Source
-	health   *app.Health
-	tasks    *app.Tasks
-	syncer   *app.Syncer
-	settings *app.SettingsService
-	brief    *app.Brief
+	cfg       config.Config
+	log       *slog.Logger
+	clock     clock.Clock
+	db        *sqlite.DB
+	vault     *secrets.Vault
+	brone     *brone.Source
+	health    *app.Health
+	tasks     *app.Tasks
+	syncer    *app.Syncer
+	settings  *app.SettingsService
+	brief     *app.Brief
+	binding   *app.BindingService
+	connector *app.Connector
 }
 
 func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runtime, error) {
@@ -66,10 +68,22 @@ func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runt
 	rt.syncer = app.NewSyncer(rt.brone, db, db, clk, log)
 	rt.settings = app.NewSettingsService(db, app.DefaultSettings(cfg), clk, log)
 	rt.brief = app.NewBrief(db, db, rt.settings, clk, log)
+	rt.binding = app.NewBindingService(db, app.Binding{ChannelID: cfg.Discord.ChannelID, OwnerID: cfg.Discord.OwnerID}, clk)
+	if _, err := rt.binding.Load(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	rt.connector = app.NewConnector(secrets.NameBroneICalURL, rt.testBroneURL, rt.vault, rt.syncer)
 	return rt, nil
 }
 
 func (r *runtime) close() { _ = r.db.Close() }
+
+func (r *runtime) testBroneURL(ctx context.Context, url string) error {
+	src := brone.New(func(context.Context) (string, error) { return url, nil }, r.cfg.Timezone, brone.WithUserAgent("heed/"+version))
+	_, err := src.Fetch(ctx)
+	return err
+}
 
 func (r *runtime) broneURL(ctx context.Context) (string, error) {
 	v, err := r.vault.Get(ctx, secrets.NameBroneICalURL)

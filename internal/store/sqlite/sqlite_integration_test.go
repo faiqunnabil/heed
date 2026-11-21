@@ -245,3 +245,20 @@ func TestBriefLog(t *testing.T) {
 		t.Fatal("claim after release must succeed")
 	}
 }
+
+func TestInstanceState(t *testing.T) {
+	ctx := context.Background()
+	db := open(t)
+	now := time.Unix(1_795_000_000, 0)
+	if _, err := db.State(ctx, "discord.channel_id"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("missing key: err = %v", err)
+	}
+	for _, v := range []string{"100", "200"} {
+		if err := db.PutState(ctx, "discord.channel_id", v, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v, err := db.State(ctx, "discord.channel_id"); err != nil || v != "200" {
+		t.Fatalf("state = %q, %v", v, err)
+	}
+}

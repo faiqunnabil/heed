@@ -1,15 +1,12 @@
 package discord
 
+import "heed/internal/app"
+
 type Config struct {
-	Token     string
-	GuildID   string
-	ChannelID string
-	OwnerID   string
+	Token   string
+	GuildID string
 }
 
-func Authorized(cfg Config, channelID, userID string) bool {
-	if cfg.ChannelID == "" || channelID != cfg.ChannelID {
-		return false
-	}
-	return cfg.OwnerID == "" || userID == cfg.OwnerID
+func Authorized(b app.Binding, channelID, userID string) bool {
+	return b.Bound() && channelID == b.ChannelID && userID == b.OwnerID
 }

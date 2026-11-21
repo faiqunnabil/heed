@@ -13,6 +13,7 @@ import (
 	"heed/internal/adapters/discord"
 	"heed/internal/app"
 	"heed/internal/config"
+	"heed/internal/present"
 	"heed/internal/scheduler"
 )
 
@@ -32,21 +33,26 @@ func cmdServe(stderr io.Writer) error {
 	}
 	defer rt.close()
 
+	setupCode, err := app.NewSetupCode()
+	if err != nil {
+		return err
+	}
 	bot, err := discord.New(discord.Config{
-		Token:     cfg.Discord.Token,
-		GuildID:   cfg.Discord.GuildID,
-		ChannelID: cfg.Discord.ChannelID,
-		OwnerID:   cfg.Discord.OwnerID,
+		Token:   cfg.Discord.Token,
+		GuildID: cfg.Discord.GuildID,
 	}, discord.Deps{
-		Tasks:    rt.tasks,
-		Health:   rt.health,
-		Syncer:   rt.syncer,
-		Settings: rt.settings,
-		Brief:    rt.brief,
-		Clock:    rt.clock,
-		Location: cfg.Timezone,
-		Version:  version,
-		Logger:   log,
+		Tasks:     rt.tasks,
+		Health:    rt.health,
+		Syncer:    rt.syncer,
+		Settings:  rt.settings,
+		Brief:     rt.brief,
+		Binding:   rt.binding,
+		Connector: rt.connector,
+		SetupCode: setupCode,
+		Clock:     rt.clock,
+		Location:  cfg.Timezone,
+		Version:   version,
+		Logger:    log,
 	})
 	if err != nil {
 		return err
@@ -75,11 +81,23 @@ func cmdServe(stderr io.Writer) error {
 	})
 	run(func(ctx context.Context) {
 		scheduler.Every(ctx, "reminders", cfg.Reminder.TickInterval, scheduler.Options{Immediately: true},
-			func(ctx context.Context) error { _, err := reminders.Tick(ctx); return err }, log)
+			func(ctx context.Context) error {
+				if !rt.binding.Current().Bound() {
+					return nil
+				}
+				_, err := reminders.Tick(ctx)
+				return err
+			}, log)
 	})
 	run(func(ctx context.Context) {
 		scheduler.Every(ctx, "brief", time.Minute, scheduler.Options{Immediately: true},
-			func(ctx context.Context) error { _, err := rt.brief.Tick(ctx); return err }, log)
+			func(ctx context.Context) error {
+				if !rt.binding.Current().Bound() {
+					return nil
+				}
+				_, err := rt.brief.Tick(ctx)
+				return err
+			}, log)
 	})
 
 	log.Info("heed started",
@@ -87,6 +105,9 @@ func cmdServe(stderr io.Writer) error {
 		"timezone", cfg.Timezone.String(),
 		"sync_interval", cfg.SyncInterval.String(),
 		"offsets", fmt.Sprint(cfg.Reminder.Offsets))
+	if !rt.binding.Current().Bound() {
+		fmt.Fprint(stderr, present.SetupBanner(bot.InviteURL(), setupCode))
+	}
 
 	<-ctx.Done()
 	log.Info("shutting down")

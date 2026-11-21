@@ -37,6 +37,24 @@ func commands() []*discordgo.ApplicationCommand {
 		{Name: "sync", Description: "Sync tasks from Brone now"},
 		{Name: "status", Description: "Show sync health and open tasks"},
 		{Name: "settings", Description: "View or change settings", Options: settingsOptions()},
+		{
+			Name:        "setup",
+			Description: "Make this channel Heed's home (first run: use the code from the logs)",
+			Options: []*discordgo.ApplicationCommandOption{{
+				Type:        discordgo.ApplicationCommandOptionString,
+				Name:        "code",
+				Description: "The setup code printed in the Heed logs",
+			}},
+		},
+		{
+			Name:        "connect",
+			Description: "Connect a data source",
+			Options: []*discordgo.ApplicationCommandOption{{
+				Type:        discordgo.ApplicationCommandOptionSubCommand,
+				Name:        "brone",
+				Description: "Link your Brone calendar export URL",
+			}},
+		},
 		{Name: "help", Description: "List commands and data sources"},
 		{Name: "ping", Description: "Check that Heed is online"},
 	}
@@ -68,7 +86,7 @@ func settingsOptions() []*discordgo.ApplicationCommandOption {
 }
 
 func helpGroups() (map[string][]present.CommandHelp, []string) {
-	order := []string{"📚 Tasks", "🔄 Sync", "⚙️ Settings", "🛠️ Other"}
+	order := []string{"📚 Tasks", "🔄 Sync", "⚙️ Settings", "🧭 Setup", "🛠️ Other"}
 	return map[string][]present.CommandHelp{
 		"📚 Tasks": {
 			{Name: "tasks", Description: "upcoming tasks, for 7 days, 30 days, or all"},
@@ -85,6 +103,10 @@ func helpGroups() (map[string][]present.CommandHelp, []string) {
 			{Name: "settings brief", Description: "morning brief time"},
 			{Name: "settings mentions", Description: "mention you on reminders"},
 			{Name: "settings reset", Description: "restore defaults"},
+		},
+		"🧭 Setup": {
+			{Name: "setup", Description: "make this channel Heed's home"},
+			{Name: "connect brone", Description: "link your Brone calendar"},
 		},
 		"🛠️ Other": {
 			{Name: "help", Description: "this message"},
@@ -106,6 +128,8 @@ func (b *Bot) handleCommand(ctx context.Context, i *discordgo.InteractionCreate)
 		b.cmdStatus(ctx, i)
 	case "settings":
 		b.cmdSettings(ctx, i, data)
+	case "connect":
+		b.cmdConnect(i)
 	case "help":
 		groups, order := helpGroups()
 		b.replyCard(i, present.HelpCard(groups, order, b.deps.Version))
@@ -260,4 +284,116 @@ func onOff(v bool) string {
 		return "on"
 	}
 	return "off"
+}
+
+const modalConnectBrone = "connect:brone"
+
+func (b *Bot) cmdSetup(ctx context.Context, i *discordgo.InteractionCreate) {
+	if i.GuildID == "" {
+		b.replyText(i, present.SetupNeedsGuild)
+		return
+	}
+	if b.deps.Binding.Fixed() {
+		b.replyText(i, present.SetupFixed)
+		return
+	}
+	code := ""
+	for _, o := range i.ApplicationCommandData().Options {
+		if o.Name == "code" {
+			code = o.StringValue()
+		}
+	}
+
+	user, current := userID(i), b.deps.Binding.Current()
+	moved := current.Bound()
+	switch {
+	case current.Bound() && user != current.OwnerID:
+		b.replyText(i, present.SetupTaken)
+		return
+	case current.Bound() && i.ChannelID == current.ChannelID:
+		b.replyText(i, present.SetupSameChannel)
+		return
+	case !current.Bound() && !app.SetupCodeMatches(b.deps.SetupCode, code):
+		b.replyText(i, present.SetupWrongCode)
+		return
+	}
+
+	if err := b.deps.Binding.Bind(ctx, app.Binding{ChannelID: i.ChannelID, OwnerID: user}); err != nil {
+		b.replyError(i, err)
+		return
+	}
+	b.log.Info("heed set up", "channel", i.ChannelID, "moved", moved)
+	sh, err := b.deps.Health.Source(ctx, domain.SourceBrone)
+	connected := err == nil && sh.HasRun && sh.Last.OK
+	b.replyCard(i, present.SetupDoneCard(moved, connected))
+}
+
+func (b *Bot) cmdConnect(i *discordgo.InteractionCreate) {
+	b.respond(i, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseModal,
+		Data: &discordgo.InteractionResponseData{
+			CustomID: modalConnectBrone,
+			Title:    "Connect Brone",
+			Components: []discordgo.MessageComponent{
+				discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+					discordgo.TextInput{
+						CustomID:    "url",
+						Label:       "Calendar export URL",
+						Style:       discordgo.TextInputShort,
+						Placeholder: "https://brone.ub.ac.id/calendar/export_execute.php?...",
+						Required:    true,
+						MaxLength:   1000,
+					},
+				}},
+			},
+		},
+	})
+}
+
+func (b *Bot) handleModal(i *discordgo.InteractionCreate) {
+	data := i.ModalSubmitData()
+	if data.CustomID != modalConnectBrone {
+		b.replyText(i, "❌ This form is no longer recognized.")
+		return
+	}
+	raw := modalValue(data, "url")
+
+	b.respond(i, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
+		Data: &discordgo.InteractionResponseData{Flags: discordgo.MessageFlagsEphemeral},
+	})
+	base := b.ctx
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(base, syncTimeout)
+	defer cancel()
+
+	_, err := b.deps.Connector.Connect(ctx, raw)
+	sh, herr := b.deps.Health.Source(ctx, domain.SourceBrone)
+	if herr != nil {
+		sh = app.SourceHealth{Source: domain.SourceBrone}
+	}
+	if err != nil {
+		b.log.Warn("connecting brone failed", "error", err)
+	}
+	embeds := []*discordgo.MessageEmbed{cardEmbed(present.ConnectResultCard(domain.SourceBrone, sh, err))}
+	if _, err := b.session.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{Embeds: &embeds}); err != nil {
+		b.log.Warn("interaction edit failed", "error", err)
+	}
+}
+
+func modalValue(data discordgo.ModalSubmitInteractionData, id string) string {
+	for _, row := range data.Components {
+		r, ok := row.(*discordgo.ActionsRow)
+		if !ok {
+			continue
+		}
+		for _, c := range r.Components {
+			if in, ok := c.(*discordgo.TextInput); ok && in.CustomID == id {
+				return in.Value
+			}
+		}
+	}
+	return ""
 }

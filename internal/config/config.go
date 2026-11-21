@@ -179,13 +179,11 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 			fail("%s: must be a numeric Discord ID", name)
 		}
 	}
-	if mode == ModeServe {
-		if c.Discord.Token == "" {
-			fail("%s is required", EnvDiscordToken)
-		}
-		if c.Discord.ChannelID == "" {
-			fail("%s is required", EnvDiscordChannelID)
-		}
+	if mode == ModeServe && c.Discord.Token == "" {
+		fail("%s is required", EnvDiscordToken)
+	}
+	if (c.Discord.ChannelID == "") != (c.Discord.OwnerID == "") {
+		fail("%s and %s must be set together, or both left empty to use /setup", EnvDiscordChannelID, EnvDiscordOwnerID)
 	}
 
 	return c, errors.Join(errs...)

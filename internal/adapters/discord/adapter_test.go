@@ -5,30 +5,31 @@ import (
 	"time"
 
 	"github.com/bwmarrin/discordgo"
+
+	"heed/internal/app"
 )
 
 func TestAuthorized(t *testing.T) {
-	cfg := Config{ChannelID: "100", OwnerID: "200"}
-	open := Config{ChannelID: "100"}
+	bound := app.Binding{ChannelID: "100", OwnerID: "200"}
+	ownerless := app.Binding{ChannelID: "100"}
 
 	cases := []struct {
 		name    string
-		cfg     Config
+		binding app.Binding
 		channel string
 		user    string
 		want    bool
 	}{
-		{"owner in channel", cfg, "100", "200", true},
-		{"wrong channel", cfg, "101", "200", false},
-		{"other user", cfg, "100", "201", false},
-		{"no owner configured: any user in the channel", open, "100", "999", true},
-		{"no owner configured: wrong channel", open, "101", "999", false},
-		{"direct message (no matching channel)", cfg, "", "200", false},
-		{"unconfigured channel never matches", Config{}, "", "", false},
+		{"owner in channel", bound, "100", "200", true},
+		{"wrong channel", bound, "101", "200", false},
+		{"other user", bound, "100", "201", false},
+		{"direct message (no matching channel)", bound, "", "200", false},
+		{"binding without owner never matches", ownerless, "100", "", false},
+		{"not set up", app.Binding{}, "", "", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Authorized(c.cfg, c.channel, c.user); got != c.want {
+			if got := Authorized(c.binding, c.channel, c.user); got != c.want {
 				t.Errorf("Authorized = %v, want %v", got, c.want)
 			}
 		})

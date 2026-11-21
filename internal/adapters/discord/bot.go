@@ -24,15 +24,18 @@ type SyncRunner interface {
 }
 
 type Deps struct {
-	Tasks    *app.Tasks
-	Health   *app.Health
-	Syncer   SyncRunner
-	Settings *app.SettingsService
-	Brief    *app.Brief
-	Clock    clock.Clock
-	Location *time.Location
-	Version  string
-	Logger   *slog.Logger
+	Tasks     *app.Tasks
+	Health    *app.Health
+	Syncer    SyncRunner
+	Settings  *app.SettingsService
+	Brief     *app.Brief
+	Binding   *app.BindingService
+	Connector *app.Connector
+	SetupCode string
+	Clock     clock.Clock
+	Location  *time.Location
+	Version   string
+	Logger    *slog.Logger
 }
 
 type Bot struct {
@@ -44,7 +47,15 @@ type Bot struct {
 	ctx       context.Context
 	ready     chan error
 	readyOnce sync.Once
+
+	mu         sync.Mutex
+	appID      string
+	registered map[string]bool
 }
+
+var ErrNotSetUp = errors.New("discord: heed is not set up yet")
+
+const invitePermissions = 19456
 
 var (
 	_ ports.Notifier     = (*Bot)(nil)
@@ -66,8 +77,9 @@ func New(cfg Config, deps Deps) (*Bot, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	b := &Bot{cfg: cfg, deps: deps, log: log, session: s, ready: make(chan error, 1)}
+	b := &Bot{cfg: cfg, deps: deps, log: log, session: s, ready: make(chan error, 1), registered: map[string]bool{}}
 	s.AddHandler(b.onReady)
+	s.AddHandler(b.onGuildCreate)
 	s.AddHandler(b.onInteraction)
 	return b, nil
 }
@@ -96,14 +108,51 @@ func (b *Bot) Start(ctx context.Context) error {
 func (b *Bot) Close() error { return b.session.Close() }
 
 func (b *Bot) onReady(_ *discordgo.Session, r *discordgo.Ready) {
-	_, err := b.session.ApplicationCommandBulkOverwrite(r.User.ID, b.cfg.GuildID, commands())
-	if err != nil {
-		err = fmt.Errorf("discord: register commands: %w", err)
-		b.log.Error("command registration failed", "error", err)
-	} else {
-		b.log.Info("discord ready", "user", r.User.Username)
+	b.mu.Lock()
+	b.appID = r.User.ID
+	if r.Application != nil && r.Application.ID != "" {
+		b.appID = r.Application.ID
+	}
+	b.mu.Unlock()
+
+	var err error
+	if b.cfg.GuildID != "" {
+		err = b.register(b.cfg.GuildID)
+	}
+	if err == nil {
+		b.log.Info("discord ready", "user", r.User.Username, "servers", len(r.Guilds), "invite", b.InviteURL())
 	}
 	b.readyOnce.Do(func() { b.ready <- err })
+}
+
+func (b *Bot) onGuildCreate(_ *discordgo.Session, g *discordgo.GuildCreate) {
+	if b.cfg.GuildID != "" && g.ID != b.cfg.GuildID {
+		return
+	}
+	if err := b.register(g.ID); err != nil {
+		b.log.Error("command registration failed", "server", g.Name, "error", err)
+		return
+	}
+	b.log.Info("commands registered", "server", g.Name)
+}
+
+func (b *Bot) register(guildID string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.registered[guildID] {
+		return nil
+	}
+	if _, err := b.session.ApplicationCommandBulkOverwrite(b.appID, guildID, commands()); err != nil {
+		return fmt.Errorf("discord: register commands: %w", err)
+	}
+	b.registered[guildID] = true
+	return nil
+}
+
+func (b *Bot) InviteURL() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return fmt.Sprintf("https://discord.com/oauth2/authorize?client_id=%s&scope=bot%%20applications.commands&permissions=%d", b.appID, invitePermissions)
 }
 
 func (b *Bot) Notify(ctx context.Context, d reminder.Decision) error {
@@ -131,17 +180,21 @@ func (b *Bot) send(ctx context.Context, card present.Card, mention bool, compone
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	binding := b.deps.Binding.Current()
+	if !binding.Bound() {
+		return ErrNotSetUp
+	}
 	msg := &discordgo.MessageSend{
 		Embeds:          []*discordgo.MessageEmbed{cardEmbed(card)},
 		Components:      components,
 		AllowedMentions: &discordgo.MessageAllowedMentions{},
 		Flags:           flags,
 	}
-	if mention && b.cfg.OwnerID != "" {
-		msg.Content = "<@" + b.cfg.OwnerID + ">"
-		msg.AllowedMentions.Users = []string{b.cfg.OwnerID}
+	if mention {
+		msg.Content = "<@" + binding.OwnerID + ">"
+		msg.AllowedMentions.Users = []string{binding.OwnerID}
 	}
-	if _, err := b.session.ChannelMessageSendComplex(b.cfg.ChannelID, msg, discordgo.WithContext(ctx)); err != nil {
+	if _, err := b.session.ChannelMessageSendComplex(binding.ChannelID, msg, discordgo.WithContext(ctx)); err != nil {
 		return fmt.Errorf("discord: send message: %w", err)
 	}
 	return nil
@@ -198,7 +251,16 @@ func (b *Bot) onInteraction(_ *discordgo.Session, i *discordgo.InteractionCreate
 	ctx, cancel := context.WithTimeout(base, interactionTimeout)
 	defer cancel()
 
-	if !Authorized(b.cfg, i.ChannelID, userID(i)) {
+	if i.Type == discordgo.InteractionApplicationCommand && i.ApplicationCommandData().Name == "setup" {
+		b.cmdSetup(ctx, i)
+		return
+	}
+	binding := b.deps.Binding.Current()
+	switch {
+	case !binding.Bound():
+		b.replyText(i, present.NotSetUp)
+		return
+	case !Authorized(binding, i.ChannelID, userID(i)):
 		b.replyText(i, "🔒 Heed only responds to its owner in its own channel.")
 		return
 	}
@@ -207,6 +269,8 @@ func (b *Bot) onInteraction(_ *discordgo.Session, i *discordgo.InteractionCreate
 		b.handleCommand(ctx, i)
 	case discordgo.InteractionMessageComponent:
 		b.handleComponent(ctx, i)
+	case discordgo.InteractionModalSubmit:
+		b.handleModal(i)
 	}
 }
 

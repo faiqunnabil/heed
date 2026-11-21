@@ -19,6 +19,7 @@ var (
 	_ ports.SyncLog        = (*Store)(nil)
 	_ ports.SettingsStore  = (*Store)(nil)
 	_ ports.BriefLog       = (*Store)(nil)
+	_ ports.StateStore     = (*Store)(nil)
 	_ secrets.Store        = (*Store)(nil)
 )
 
@@ -31,6 +32,7 @@ type Store struct {
 	runs     []ports.SyncRun
 	settings map[string]string
 	briefs   map[string]time.Time
+	state    map[string]string
 }
 
 func New() *Store {
@@ -41,6 +43,7 @@ func New() *Store {
 		secrets:  map[string][]byte{},
 		settings: map[string]string{},
 		briefs:   map[string]time.Time{},
+		state:    map[string]string{},
 	}
 }
 
@@ -395,5 +398,28 @@ func (s *Store) ReleaseBrief(ctx context.Context, day string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.briefs, day)
+	return nil
+}
+
+func (s *Store) State(ctx context.Context, key string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.state[key]
+	if !ok {
+		return "", domain.ErrNotFound
+	}
+	return v, nil
+}
+
+func (s *Store) PutState(ctx context.Context, key, value string, _ time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state[key] = value
 	return nil
 }

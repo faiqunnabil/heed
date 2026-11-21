@@ -73,6 +73,8 @@ on failure, so a Discord outage never loses a reminder and a restart never dupli
 
 ## Getting started
 
+Setup takes about five minutes and needs only one value: your bot token.
+
 ### Requirements
 
 - Docker with Compose, or Go 1.26 or later to build from source
@@ -81,69 +83,59 @@ on failure, so a Discord outage never loses a reminder and a restart never dupli
 
 ### 1. Create a Discord bot
 
-1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and select
-   **New Application**.
-2. Under **Bot**, select **Reset Token** and copy the token. No privileged gateway intents are
-   required.
-3. Invite the bot with the following URL, replacing `APP_ID` with the application ID:
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications), select
+   **New Application**, and give it a name.
+2. Under **Bot**, select **Reset Token** and copy the token. Turn off **Public Bot** so only you can
+   invite it. No privileged gateway intents are required.
 
-   ```
-   https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot%20applications.commands&permissions=19456
-   ```
-
-   Permission `19456` grants View Channel, Send Messages, and Embed Links.
-4. Create a **private channel** for you and the bot. One bot serves one channel.
-5. Enable **Settings → Advanced → Developer Mode** in Discord, then copy the channel, server, and
-   user IDs from their context menus.
-
-To serve two people, run two instances with separate bots, `.env` files, and volumes.
-
-### 2. Get the Brone calendar URL
-
-In Brone, open **Calendar → Export calendar**, select all events for recent and upcoming dates, then
-select **Get calendar URL**. The URL embeds a personal token: treat it like a password. You can
-revoke it at any time by generating a new one.
-
-### 3. Configure
+### 2. Start Heed
 
 ```bash
-cp .env.example .env
-docker compose build
-docker compose run --rm heed keygen
-```
-
-Copy the generated key into `HEED_ENCRYPTION_KEY`, then set `HEED_DISCORD_TOKEN`,
-`HEED_DISCORD_CHANNEL_ID`, `HEED_DISCORD_OWNER_ID`, and `HEED_DISCORD_GUILD_ID` in `.env`.
-
-Store the calendar URL as an encrypted secret. Reading it from a hidden prompt keeps it off the
-screen and out of shell history:
-
-```bash
-read -rs URL && printf %s "$URL" | docker compose run --rm -T heed secret set brone_ical_url
-```
-
-Verify the feed without writing anything:
-
-```bash
-docker compose run --rm heed sync --check
-```
-
-### 4. Run
-
-```bash
+cp .env.example .env    # paste the token into HEED_DISCORD_TOKEN
 docker compose up -d
-docker compose logs -f
+docker compose logs heed
 ```
 
-To run without Docker:
+The logs show an invite link and a one-time setup code:
+
+```
+  Heed is running but not set up yet.
+
+  1. Invite the bot to your server:
+     https://discord.com/oauth2/authorize?client_id=...
+  2. Create a private channel and add the bot to it.
+  3. In that channel, run:  /setup code:ABCD-EFGH
+```
+
+An encryption key is generated on first start and kept in its own volume (`heed-keys`). Back it up
+separately from the database volume.
+
+### 3. Set up in Discord
+
+1. Open the invite link and add the bot to your server.
+2. Create a **private channel** and add the bot to it.
+3. In that channel, run `/setup code:ABCD-EFGH` with the code from the logs. The channel and your
+   account are saved; only you can use Heed's commands.
+4. Run `/connect brone` and paste your Brone calendar URL into the form. In Brone, open
+   **Calendar → Export calendar**, choose **All events** and **Recent and next 60 days**, then copy
+   the URL from **Get calendar URL**. Heed checks the feed, stores the URL encrypted, and runs the
+   first sync. The URL is never posted in the channel.
+
+On first sync, every assignment already inside a reminder window receives a single message for its
+most urgent offset, so several messages may arrive at once.
+
+To serve two people, run two instances with separate bots, `.env` files, and volumes. To move Heed
+to another channel later, run `/setup` there.
+
+### Without Docker
 
 ```bash
 make build
 make run
 ```
 
-On first start, every assignment already inside a reminder window receives a single message for
-its most urgent offset, so several messages may arrive at once.
+The key file defaults to `keys/heed.key` next to the `data` directory. The calendar URL can also
+be stored from the command line with `heed secret set brone_ical_url`, which reads it from stdin.
 
 ## Commands
 
@@ -156,6 +148,8 @@ its most urgent offset, so several messages may arrive at once.
 | `/sync` | Sync from Brone now |
 | `/status` | Open tasks, uptime, last sync, last success, and failure streak |
 | `/settings view\|reminders\|quiet-hours\|brief\|mentions\|reset` | View or change settings |
+| `/setup [code]` | Make the current channel Heed's home; the code is needed on first run only |
+| `/connect brone` | Link your Brone calendar through a private form |
 | `/help` | Command list and data sources |
 | `/ping` | Liveness check |
 
@@ -181,11 +175,7 @@ restores the environment defaults.
 
 | Variable | Required | Default |
 |---|---|---|
-| `HEED_ENCRYPTION_KEY` | Yes | — |
 | `HEED_DISCORD_TOKEN` | Yes | — |
-| `HEED_DISCORD_CHANNEL_ID` | Yes | — |
-| `HEED_DISCORD_OWNER_ID` | Recommended | — |
-| `HEED_DISCORD_GUILD_ID` | Recommended | — |
 | `HEED_TIMEZONE` | No | `Asia/Jakarta` |
 | `HEED_REMINDER_OFFSETS` | No | `3d,1d,3h` |
 | `HEED_QUIET_HOURS` | No | `23:00-06:00` |
@@ -197,27 +187,34 @@ restores the environment defaults.
 | `HEED_LOG_LEVEL` | No | `info` |
 | `HEED_LOG_FORMAT` | No | `text` |
 | `HEED_DATA_DIR` | No | `./data` (`/data` in Docker) |
+| `HEED_KEY_FILE` | No | `keys/heed.key` (`/keys/heed.key` in Docker), generated on first start |
+| `HEED_ENCRYPTION_KEY` | No | Overrides the key file |
+| `HEED_DISCORD_CHANNEL_ID`, `HEED_DISCORD_OWNER_ID` | No | Pin the channel and owner instead of `/setup`; set both or neither |
+| `HEED_DISCORD_GUILD_ID` | No | Register commands in this server only |
 
 ## Security
 
 - No UB password is used. The Brone calendar URL is the only credential; it is encrypted at rest
   and stripped from every log line and error message.
-- Never send passwords or tokens through Discord.
-- The bot serves a single channel, and a single owner when `HEED_DISCORD_OWNER_ID` is set.
+- The calendar URL is entered through a private Discord form (`/connect brone`) or the CLI. It is
+  never posted as a message.
+- The bot serves a single channel and a single owner. Claiming it requires a one-time code that is
+  only shown in the server logs.
 - The container runs as a non-root user on a distroless image with a read-only filesystem and all
   capabilities dropped.
-- Never commit `.env` or the `data/` directory.
-- Back up `HEED_ENCRYPTION_KEY` separately from the database. Losing it means every secret must be
-  entered again.
+- Never commit `.env`, `data/`, or `keys/`.
+- Back up the encryption key (the `heed-keys` volume or `HEED_ENCRYPTION_KEY`) separately from the
+  database. Losing it means the calendar URL must be connected again.
 
 ## Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|
-| `/status` reports a Brone failure | The calendar URL is wrong or its token was regenerated. Fetch a new URL and run `secret set` again. |
+| `/status` reports a Brone failure | The calendar URL is wrong or its token was regenerated. Get a new URL and run `/connect brone` again. |
 | `did not return a calendar` | The URL points to a login page instead of the calendar file. |
-| Slash commands do not appear | Set `HEED_DISCORD_GUILD_ID` for immediate registration; global registration can take up to an hour. |
-| The bot replies that it only serves another channel | The command was run from a channel or account that does not match the configuration. |
+| Slash commands do not appear | Check that the bot was invited with the link from the logs, then restart the Discord app. |
+| The setup code is rejected | Codes change on every restart. Use the one from the latest `docker compose logs heed`. |
+| The bot replies that it only serves its owner | The command was run from another channel or account. Run `/setup` in the right channel to move Heed. |
 | Reminders do not arrive | Check quiet hours and the time zone, then run `/status`. |
 
 ## Project structure

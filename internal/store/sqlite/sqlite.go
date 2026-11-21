@@ -24,6 +24,7 @@ var (
 	_ ports.SyncLog        = (*DB)(nil)
 	_ ports.SettingsStore  = (*DB)(nil)
 	_ ports.BriefLog       = (*DB)(nil)
+	_ ports.StateStore     = (*DB)(nil)
 	_ secrets.Store        = (*DB)(nil)
 )
 
@@ -458,5 +459,21 @@ func (d *DB) ClaimBrief(ctx context.Context, day string, at time.Time) (bool, er
 
 func (d *DB) ReleaseBrief(ctx context.Context, day string) error {
 	_, err := d.db.ExecContext(ctx, `DELETE FROM brief_log WHERE day = ?`, day)
+	return err
+}
+
+func (d *DB) State(ctx context.Context, key string) (string, error) {
+	var v string
+	err := d.db.QueryRowContext(ctx, `SELECT value FROM instance_state WHERE key = ?`, key).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", domain.ErrNotFound
+	}
+	return v, err
+}
+
+func (d *DB) PutState(ctx context.Context, key, value string, at time.Time) error {
+	_, err := d.db.ExecContext(ctx, `INSERT INTO instance_state (key, value, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		key, value, toUnix(at))
 	return err
 }
