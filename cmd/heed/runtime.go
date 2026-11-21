@@ -40,7 +40,18 @@ func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runt
 		_ = db.Close()
 		return nil, err
 	}
-	box, err := secrets.NewBox(cfg.EncryptionKey)
+	key := cfg.EncryptionKey
+	if key == nil {
+		var created bool
+		if key, created, err = secrets.LoadOrCreateKeyFile(cfg.KeyFile); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+		if created {
+			log.Warn("generated a new encryption key; back it up separately from the database", "path", cfg.KeyFile)
+		}
+	}
+	box, err := secrets.NewBox(key)
 	if err != nil {
 		_ = db.Close()
 		return nil, err

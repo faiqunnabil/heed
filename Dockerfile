@@ -10,15 +10,16 @@ RUN go mod tidy \
  && CGO_ENABLED=0 go build -trimpath \
         -ldflags "-s -w -X main.version=${VERSION}" \
         -o /out/heed ./cmd/heed \
- && mkdir /out/data
+ && mkdir /out/data /out/keys
 
 # Distroless, non-root runtime.
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/heed /usr/local/bin/heed
-# Pre-owned data directory so a fresh named volume is writable.
+# Pre-owned directories so fresh named volumes are writable.
 COPY --from=build --chown=nonroot:nonroot /out/data /data
-ENV HEED_DATA_DIR=/data
-VOLUME ["/data"]
+COPY --from=build --chown=nonroot:nonroot /out/keys /keys
+ENV HEED_DATA_DIR=/data HEED_KEY_FILE=/keys/heed.key
+VOLUME ["/data", "/keys"]
 USER nonroot:nonroot
 ENTRYPOINT ["/usr/local/bin/heed"]
 CMD ["serve"]

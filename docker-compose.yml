@@ -9,6 +9,7 @@ services:
     env_file: .env
     volumes:
       - heed-data:/data
+      - heed-keys:/keys
     read_only: true
     cap_drop: [ALL]
     security_opt:
@@ -16,3 +17,4 @@ services:
 
 volumes:
   heed-data:
+  heed-keys:

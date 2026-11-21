@@ -18,12 +18,14 @@ func validKey() string { return base64.StdEncoding.EncodeToString(make([]byte, 3
 
 func TestLoadDefaults(t *testing.T) {
 	c, err := config.Load(env(map[string]string{
-		config.EnvEncryptionKey:    validKey(),
 		config.EnvDiscordToken:     "tok",
 		config.EnvDiscordChannelID: "123456789012345678",
 	}), config.ModeServe)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if c.EncryptionKey != nil || c.KeyFile != filepath.Join("keys", "heed.key") {
+		t.Errorf("key = %v, key file = %q", c.EncryptionKey, c.KeyFile)
 	}
 	if c.Timezone.String() != "Asia/Jakarta" {
 		t.Errorf("timezone = %v", c.Timezone)
@@ -67,7 +69,7 @@ func TestLoadReportsAllProblems(t *testing.T) {
 	}
 	for _, want := range []string{
 		config.EnvTimezone, config.EnvReminderOffsets, config.EnvSyncInterval, config.EnvFailureNotify, config.EnvBriefTime,
-		config.EnvEncryptionKey, config.EnvDiscordToken, config.EnvDiscordChannelID,
+		config.EnvDiscordToken, config.EnvDiscordChannelID,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %s:\n%v", want, err)

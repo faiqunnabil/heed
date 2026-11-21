@@ -40,6 +40,7 @@ const (
 	EnvBroneICalURL     = "HEED_BRONE_ICAL_URL"
 	EnvFailureNotify    = "HEED_FAILURE_NOTIFY_AFTER"
 	EnvBriefTime        = "HEED_BRIEF_TIME"
+	EnvKeyFile          = "HEED_KEY_FILE"
 )
 
 type Config struct {
@@ -47,6 +48,7 @@ type Config struct {
 	DataDir       string
 	Timezone      *time.Location
 	EncryptionKey []byte
+	KeyFile       string
 	Reminder      Reminder
 	SyncInterval  time.Duration
 	NotifyAfter   int
@@ -153,14 +155,14 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 		fail("%s: must be text or json", EnvLogFormat)
 	}
 
-	rawKey := get(EnvEncryptionKey, "")
-	if rawKey == "" {
-		fail("%s is required (generate one with `heed keygen`)", EnvEncryptionKey)
-	} else if key, err := DecodeKey(rawKey); err != nil {
-		fail("%s: %v", EnvEncryptionKey, err)
-	} else {
-		c.EncryptionKey = key
+	if rawKey := get(EnvEncryptionKey, ""); rawKey != "" {
+		if key, err := DecodeKey(rawKey); err != nil {
+			fail("%s: %v", EnvEncryptionKey, err)
+		} else {
+			c.EncryptionKey = key
+		}
 	}
+	c.KeyFile = get(EnvKeyFile, filepath.Join(c.DataDir, "..", "keys", "heed.key"))
 
 	c.Discord = Discord{
 		Token:     get(EnvDiscordToken, ""),
