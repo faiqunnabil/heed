@@ -15,9 +15,9 @@ func SyncHint(src domain.Source, err error) string {
 	name := SourceName(src)
 	switch {
 	case errors.Is(err, ports.ErrSourceAuth):
-		return fmt.Sprintf("The %s calendar URL is probably no longer valid. Create a new one in %s (Calendar → Export calendar), then run `heed secret set brone_ical_url`.", name, name)
+		return fmt.Sprintf("The %s calendar URL is probably no longer valid. Create a new one in %s (Calendar → Export calendar), then run `/connect brone`.", name, name)
 	case errors.Is(err, ports.ErrSourceNotConfigured):
-		return fmt.Sprintf("The %s calendar URL is missing or invalid. Run `heed secret set brone_ical_url`.", name)
+		return fmt.Sprintf("The %s calendar URL is missing or invalid. Run `/connect brone` to link it.", name)
 	case errors.Is(err, ports.ErrSourceUnavailable):
 		return fmt.Sprintf("%s is unreachable right now. Heed will keep retrying automatically.", name)
 	default:

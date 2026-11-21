@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 
@@ -96,7 +95,7 @@ func (r *runtime) broneURL(ctx context.Context) (string, error) {
 		}
 		return "", &ports.SourceError{
 			Kind: ports.ErrSourceNotConfigured,
-			Msg:  fmt.Sprintf("the Brone calendar URL is not set: run `heed secret set %s`", secrets.NameBroneICalURL),
+			Msg:  "the Brone calendar URL is not set: run /connect brone in Discord",
 		}
 	default:
 		return "", err
