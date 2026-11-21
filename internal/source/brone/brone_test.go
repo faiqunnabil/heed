@@ -74,7 +74,7 @@ func TestFetch(t *testing.T) {
 	if want := time.Date(2026, 11, 27, 23, 59, 0, 0, wib); !allDay.DueAt.Equal(want) {
 		t.Errorf("all-day due = %v, want %v", allDay.DueAt, want)
 	}
-	if items[2].Title != "(tanpa judul)" {
+	if items[2].Title != "(untitled)" {
 		t.Errorf("untitled event title = %q", items[2].Title)
 	}
 }

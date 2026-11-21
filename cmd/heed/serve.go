@@ -19,7 +19,7 @@ import (
 func cmdServe(stderr io.Writer) error {
 	cfg, err := loadConfig(config.ModeServe)
 	if err != nil {
-		return fmt.Errorf("konfigurasi tidak valid:\n%w", err)
+		return fmt.Errorf("invalid configuration:\n%w", err)
 	}
 	log := cfg.Log.NewLogger(stderr)
 

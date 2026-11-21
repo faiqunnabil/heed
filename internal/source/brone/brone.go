@@ -136,7 +136,7 @@ func (s *Source) toItem(ev ical.Event) (domain.Item, bool) {
 	}
 	title := cleanTitle(ev.Summary)
 	if title == "" {
-		title = "(tanpa judul)"
+		title = "(untitled)"
 	}
 	return domain.Item{
 		Source:      domain.SourceBrone,

@@ -133,9 +133,9 @@ func boolSetting(set func(*Settings, bool)) setting {
 
 func parseSwitch(raw string) (bool, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "on", "true", "ya", "1":
+	case "on", "true", "yes", "1":
 		return true, nil
-	case "off", "false", "tidak", "0":
+	case "off", "false", "no", "0":
 		return false, nil
 	}
 	return false, fmt.Errorf("invalid switch %q (use on or off)", raw)

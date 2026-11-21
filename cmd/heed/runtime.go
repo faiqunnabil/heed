@@ -71,7 +71,7 @@ func (r *runtime) broneURL(ctx context.Context) (string, error) {
 		}
 		return "", &ports.SourceError{
 			Kind: ports.ErrSourceNotConfigured,
-			Msg:  fmt.Sprintf("URL kalender Brone belum diatur: jalankan `heed secret set %s`", secrets.NameBroneICalURL),
+			Msg:  fmt.Sprintf("the Brone calendar URL is not set: run `heed secret set %s`", secrets.NameBroneICalURL),
 		}
 	default:
 		return "", err

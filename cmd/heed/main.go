@@ -8,18 +8,18 @@ import (
 
 var version = "dev"
 
-const usageText = `heed - asisten akademik untuk Discord
+const usageText = `heed - academic assistant for Discord
 
-Pemakaian:
-  heed serve                    jalankan bot
-  heed sync [--check]           sinkronkan tugas dari Brone sekali (--check: hanya uji, tidak menyimpan)
-  heed secret set <nama>        simpan secret terenkripsi (nilai dibaca dari stdin)
-  heed secret list              tampilkan nama secret yang tersimpan
-  heed secret delete <nama>     hapus secret
-  heed keygen                   buat HEED_ENCRYPTION_KEY baru
-  heed version                  tampilkan versi
+Usage:
+  heed serve                    run the bot
+  heed sync [--check]           sync tasks from Brone once (--check: fetch only, save nothing)
+  heed secret set <name>        store an encrypted secret (value read from stdin)
+  heed secret list              list stored secret names
+  heed secret delete <name>     delete a secret
+  heed keygen                   generate a new HEED_ENCRYPTION_KEY
+  heed version                  print the version
 
-Konfigurasi lewat environment variable; lihat .env.example dan README.
+Configuration is read from environment variables; see .env.example and the README.
 `
 
 func main() {
@@ -48,7 +48,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usageText)
 	default:
-		fmt.Fprintf(stderr, "perintah tidak dikenal: %q\n\n%s", cmd, usageText)
+		fmt.Fprintf(stderr, "unknown command: %q\n\n%s", cmd, usageText)
 		return 2
 	}
 	if err != nil {
