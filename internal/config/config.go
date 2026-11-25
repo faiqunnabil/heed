@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -41,6 +42,7 @@ const (
 	EnvFailureNotify    = "HEED_FAILURE_NOTIFY_AFTER"
 	EnvBriefTime        = "HEED_BRIEF_TIME"
 	EnvKeyFile          = "HEED_KEY_FILE"
+	EnvBroneBaseURL     = "HEED_BRONE_BASE_URL"
 )
 
 type Config struct {
@@ -55,6 +57,7 @@ type Config struct {
 	Brief         Brief
 	Log           Log
 	BroneICalURL  string
+	BroneBaseURL  string
 }
 
 type Brief struct {
@@ -104,6 +107,10 @@ func Load(getenv func(string) string, mode Mode) (Config, error) {
 	var c Config
 	c.DataDir = get(EnvDataDir, "./data")
 	c.BroneICalURL = get(EnvBroneICalURL, "")
+	c.BroneBaseURL = get(EnvBroneBaseURL, "https://brone.ub.ac.id")
+	if u, err := url.Parse(c.BroneBaseURL); err != nil || u.Scheme != "https" || u.Host == "" {
+		fail("%s: must be an https URL", EnvBroneBaseURL)
+	}
 
 	tz := get(EnvTimezone, "Asia/Jakarta")
 	loc, err := time.LoadLocation(tz)

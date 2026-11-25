@@ -45,6 +45,8 @@ Class schedules, attendance reminders, and Google Calendar support are planned.
 - **Morning brief.** At 06:30 by default, one message lists what is due today and in the next three
   days, plus overdue assignments. Empty briefs are skipped unless enabled, and the brief waits for
   quiet hours to end.
+- **Submission tracking.** With `/connect submissions`, Heed reads your submission status from
+  Brone and stops reminding you about tasks you have already submitted.
 - **Change notices.** New assignments and moved deadlines are posted as a silent message, and
   reminders are re-armed against the new date. The initial import is never announced.
 - **Settings from Discord.** Reminder offsets, quiet hours, the brief, and owner mentions can be
@@ -121,6 +123,12 @@ separately from the database volume.
    the URL from **Get calendar URL**. Heed checks the feed, stores the URL encrypted, and runs the
    first sync. The URL is never posted in the channel.
 
+5. Optionally, run `/connect submissions` so Heed stops reminding you about tasks you have already
+   submitted. Enter your UB username and password once; Heed exchanges them for a read-only Brone
+   mobile key and does not store the password. If Brone only accepts UB SSO for your account, sign
+   in once in the Moodle mobile app, then paste the key from Brone → **Preferences** →
+   **Security keys** instead.
+
 On first sync, every assignment already inside a reminder window receives a single message for its
 most urgent offset, so several messages may arrive at once.
 
@@ -150,6 +158,7 @@ be stored from the command line with `heed secret set brone_ical_url`, which rea
 | `/settings view\|reminders\|quiet-hours\|brief\|mentions\|reset` | View or change settings |
 | `/setup [code]` | Make the current channel Heed's home; the code is needed on first run only |
 | `/connect brone` | Link your Brone calendar through a private form |
+| `/connect submissions` | Skip reminders for submitted tasks (signs in once to get a read-only Brone key) |
 | `/help` | Command list and data sources |
 | `/ping` | Liveness check |
 
@@ -191,6 +200,7 @@ restores the environment defaults.
 | `HEED_ENCRYPTION_KEY` | No | Overrides the key file |
 | `HEED_DISCORD_CHANNEL_ID`, `HEED_DISCORD_OWNER_ID` | No | Pin the channel and owner instead of `/setup`; set both or neither |
 | `HEED_DISCORD_GUILD_ID` | No | Register commands in this server only |
+| `HEED_BRONE_BASE_URL` | No | `https://brone.ub.ac.id`, used for submission tracking |
 
 ## Security
 
@@ -198,6 +208,9 @@ restores the environment defaults.
   and stripped from every log line and error message.
 - The calendar URL is entered through a private Discord form (`/connect brone`) or the CLI. It is
   never posted as a message.
+- For submission tracking, the UB password is used once to request a read-only mobile key and is
+  never stored or logged. Only the key is kept, encrypted. You can revoke it any time in Brone under
+  **Preferences → Security keys**.
 - The bot serves a single channel and a single owner. Claiming it requires a one-time code that is
   only shown in the server logs.
 - The container runs as a non-root user on a distroless image with a read-only filesystem and all

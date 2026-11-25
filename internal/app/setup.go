@@ -153,3 +153,46 @@ func (c *Connector) Connect(ctx context.Context, raw string) (SyncReport, error)
 	}
 	return rep, nil
 }
+
+var ErrMissingLogin = errors.New("a username and password, or a mobile key, is required")
+
+type MobileAuth interface {
+	Login(ctx context.Context, username, password string) (string, error)
+	Verify(ctx context.Context, token string) (string, error)
+}
+
+type SubmissionLinker struct {
+	secretName string
+	auth       MobileAuth
+	secrets    SecretWriter
+	syncer     *Syncer
+}
+
+func NewSubmissionLinker(secretName string, auth MobileAuth, secrets SecretWriter, syncer *Syncer) *SubmissionLinker {
+	return &SubmissionLinker{secretName: secretName, auth: auth, secrets: secrets, syncer: syncer}
+}
+
+func (l *SubmissionLinker) Link(ctx context.Context, username, password, key string) (SyncReport, error) {
+	token := strings.TrimSpace(key)
+	if token == "" {
+		username = strings.TrimSpace(username)
+		if username == "" || password == "" {
+			return SyncReport{}, ErrMissingLogin
+		}
+		var err error
+		if token, err = l.auth.Login(ctx, username, password); err != nil {
+			return SyncReport{}, err
+		}
+	}
+	if _, err := l.auth.Verify(ctx, token); err != nil {
+		return SyncReport{}, err
+	}
+	if err := l.secrets.Set(ctx, l.secretName, token); err != nil {
+		return SyncReport{}, fmt.Errorf("save mobile key: %w", err)
+	}
+	rep, err := l.syncer.Run(ctx)
+	if err != nil {
+		return rep, fmt.Errorf("%w: %w", ErrConnectedSyncFailed, err)
+	}
+	return rep, nil
+}

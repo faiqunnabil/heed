@@ -106,3 +106,55 @@ func TestConnector(t *testing.T) {
 		t.Errorf("tested=%q secrets=%v report=%+v", tested, secrets, rep)
 	}
 }
+
+type fakeAuth struct {
+	logins   int
+	verified string
+	loginErr error
+}
+
+func (f *fakeAuth) Login(_ context.Context, user, pass string) (string, error) {
+	f.logins++
+	if f.loginErr != nil {
+		return "", f.loginErr
+	}
+	return "token-for-" + user, nil
+}
+
+func (f *fakeAuth) Verify(_ context.Context, token string) (string, error) {
+	f.verified = token
+	return "Abil", nil
+}
+
+func TestSubmissionLinker(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)))
+	secrets := fakeSecrets{}
+	auth := &fakeAuth{}
+	l := app.NewSubmissionLinker("brone_ws_token", auth, secrets, e.sync)
+
+	if _, err := l.Link(ctx, "nim", "", ""); !errors.Is(err, app.ErrMissingLogin) {
+		t.Errorf("missing password: err = %v", err)
+	}
+	if _, err := l.Link(ctx, " nim ", "pw", ""); err != nil {
+		t.Fatal(err)
+	}
+	if secrets["brone_ws_token"] != "token-for-nim" || auth.verified != "token-for-nim" {
+		t.Errorf("secrets = %v, verified = %q", secrets, auth.verified)
+	}
+	for _, v := range secrets {
+		if v == "pw" {
+			t.Fatal("the password must never be stored")
+		}
+	}
+
+	if _, err := l.Link(ctx, "", "", "  pasted-key  "); err != nil || secrets["brone_ws_token"] != "pasted-key" || auth.logins != 1 {
+		t.Errorf("pasted key: err=%v secrets=%v logins=%d", err, secrets, auth.logins)
+	}
+
+	auth.loginErr = errors.New("invalid login")
+	delete(secrets, "brone_ws_token")
+	if _, err := l.Link(ctx, "nim", "wrong", ""); err == nil || len(secrets) != 0 {
+		t.Errorf("a failed login must not store anything: err=%v secrets=%v", err, secrets)
+	}
+}

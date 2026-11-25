@@ -13,23 +13,25 @@ import (
 	"heed/internal/ports"
 	"heed/internal/secrets"
 	"heed/internal/source/brone"
+	"heed/internal/source/moodle"
 	"heed/internal/store/sqlite"
 )
 
 type runtime struct {
-	cfg       config.Config
-	log       *slog.Logger
-	clock     clock.Clock
-	db        *sqlite.DB
-	vault     *secrets.Vault
-	brone     *brone.Source
-	health    *app.Health
-	tasks     *app.Tasks
-	syncer    *app.Syncer
-	settings  *app.SettingsService
-	brief     *app.Brief
-	binding   *app.BindingService
-	connector *app.Connector
+	cfg         config.Config
+	log         *slog.Logger
+	clock       clock.Clock
+	db          *sqlite.DB
+	vault       *secrets.Vault
+	brone       *brone.Source
+	health      *app.Health
+	tasks       *app.Tasks
+	syncer      *app.Syncer
+	settings    *app.SettingsService
+	brief       *app.Brief
+	binding     *app.BindingService
+	connector   *app.Connector
+	submissions *app.SubmissionLinker
 }
 
 func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runtime, error) {
@@ -73,6 +75,9 @@ func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runt
 		return nil, err
 	}
 	rt.connector = app.NewConnector(secrets.NameBroneICalURL, rt.testBroneURL, rt.vault, rt.syncer)
+	mdl := moodle.New(cfg.BroneBaseURL, rt.broneToken, moodle.WithUserAgent("heed/"+version))
+	rt.syncer.SetSubmissionChecker(mdl)
+	rt.submissions = app.NewSubmissionLinker(secrets.NameBroneWSToken, mdl, rt.vault, rt.syncer)
 	return rt, nil
 }
 
@@ -82,6 +87,14 @@ func (r *runtime) testBroneURL(ctx context.Context, url string) error {
 	src := brone.New(func(context.Context) (string, error) { return url, nil }, r.cfg.Timezone, brone.WithUserAgent("heed/"+version))
 	_, err := src.Fetch(ctx)
 	return err
+}
+
+func (r *runtime) broneToken(ctx context.Context) (string, error) {
+	v, err := r.vault.Get(ctx, secrets.NameBroneWSToken)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", &ports.SourceError{Kind: ports.ErrSourceNotConfigured, Msg: "submission tracking is not connected"}
+	}
+	return v, err
 }
 
 func (r *runtime) broneURL(ctx context.Context) (string, error) {

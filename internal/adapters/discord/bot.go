@@ -24,18 +24,19 @@ type SyncRunner interface {
 }
 
 type Deps struct {
-	Tasks     *app.Tasks
-	Health    *app.Health
-	Syncer    SyncRunner
-	Settings  *app.SettingsService
-	Brief     *app.Brief
-	Binding   *app.BindingService
-	Connector *app.Connector
-	SetupCode string
-	Clock     clock.Clock
-	Location  *time.Location
-	Version   string
-	Logger    *slog.Logger
+	Tasks       *app.Tasks
+	Health      *app.Health
+	Syncer      SyncRunner
+	Settings    *app.SettingsService
+	Brief       *app.Brief
+	Binding     *app.BindingService
+	Connector   *app.Connector
+	Submissions *app.SubmissionLinker
+	SetupCode   string
+	Clock       clock.Clock
+	Location    *time.Location
+	Version     string
+	Logger      *slog.Logger
 }
 
 type Bot struct {

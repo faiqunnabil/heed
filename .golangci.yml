@@ -46,7 +46,7 @@ linters:
         linters:
           - gosec
           - unparam
-      - path: internal/(config|present)/
+      - path: internal/(config|present|secrets)/
         linters:
           - gosec
         text: G101

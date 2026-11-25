@@ -51,3 +51,36 @@ func TestConnectResultCard(t *testing.T) {
 		}
 	}
 }
+
+func TestSubmissionsResultCard(t *testing.T) {
+	ok := present.SubmissionsResultCard(app.SyncReport{Changes: app.SyncChanges{Submitted: []domain.Item{{Title: "LK 09"}}}}, nil)
+	if ok.Title != "✅ Submission tracking is on" || ok.Fields[0].Value != "• LK 09" || !strings.Contains(ok.Description, "not stored") {
+		t.Errorf("success = %+v", ok)
+	}
+	if none := present.SubmissionsResultCard(app.SyncReport{}, nil); !strings.Contains(none.Fields[0].Value, "None") {
+		t.Errorf("no submissions = %+v", none)
+	}
+
+	auth := &ports.SourceError{Kind: ports.ErrSourceAuth, Msg: "brone: the username or password was not accepted"}
+	cases := map[string]error{
+		"❌ Nothing to connect":                              app.ErrMissingLogin,
+		"❌ Brone didn't accept that login":                  auth,
+		"⚠️ Submission tracking is on, but the sync failed": fmt.Errorf("%w: %w", app.ErrConnectedSyncFailed, auth),
+		"❌ Couldn't turn on submission tracking":            errors.New("boom"),
+	}
+	for want, err := range cases {
+		if got := present.SubmissionsResultCard(app.SyncReport{}, err).Title; got != want {
+			t.Errorf("err %v: title = %q, want %q", err, got, want)
+		}
+	}
+	if c := present.SubmissionsResultCard(app.SyncReport{}, auth); !strings.Contains(c.Description, "Security keys") {
+		t.Errorf("login failure must explain the mobile key: %q", c.Description)
+	}
+}
+
+func TestChangesCardSubmitted(t *testing.T) {
+	card := present.ChangesCard(domain.SourceBrone, app.SyncChanges{Submitted: []domain.Item{{Title: "LK 09"}}})
+	if len(card.Fields) != 1 || card.Fields[0].Name != "✅ Submitted" || card.Fields[0].Value != "• **LK 09** · reminders stopped" {
+		t.Errorf("card = %+v", card)
+	}
+}

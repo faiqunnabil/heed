@@ -16,6 +16,7 @@ import (
 
 const (
 	NameBroneICalURL = "brone_ical_url"
+	NameBroneWSToken = "brone_ws_token"
 )
 
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)

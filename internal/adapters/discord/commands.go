@@ -49,11 +49,18 @@ func commands() []*discordgo.ApplicationCommand {
 		{
 			Name:        "connect",
 			Description: "Connect a data source",
-			Options: []*discordgo.ApplicationCommandOption{{
-				Type:        discordgo.ApplicationCommandOptionSubCommand,
-				Name:        "brone",
-				Description: "Link your Brone calendar export URL",
-			}},
+			Options: []*discordgo.ApplicationCommandOption{
+				{
+					Type:        discordgo.ApplicationCommandOptionSubCommand,
+					Name:        "brone",
+					Description: "Link your Brone calendar export URL",
+				},
+				{
+					Type:        discordgo.ApplicationCommandOptionSubCommand,
+					Name:        "submissions",
+					Description: "Stop reminders for tasks you have already submitted",
+				},
+			},
 		},
 		{Name: "help", Description: "List commands and data sources"},
 		{Name: "ping", Description: "Check that Heed is online"},
@@ -107,6 +114,7 @@ func helpGroups() (map[string][]present.CommandHelp, []string) {
 		"🧭 Setup": {
 			{Name: "setup", Description: "make this channel Heed's home"},
 			{Name: "connect brone", Description: "link your Brone calendar"},
+			{Name: "connect submissions", Description: "skip reminders for submitted tasks"},
 		},
 		"🛠️ Other": {
 			{Name: "help", Description: "this message"},
@@ -129,6 +137,10 @@ func (b *Bot) handleCommand(ctx context.Context, i *discordgo.InteractionCreate)
 	case "settings":
 		b.cmdSettings(ctx, i, data)
 	case "connect":
+		if opts := data.Options; len(opts) > 0 && opts[0].Name == "submissions" {
+			b.cmdConnectSubmissions(i)
+			return
+		}
 		b.cmdConnect(i)
 	case "help":
 		groups, order := helpGroups()
@@ -286,7 +298,10 @@ func onOff(v bool) string {
 	return "off"
 }
 
-const modalConnectBrone = "connect:brone"
+const (
+	modalConnectBrone       = "connect:brone"
+	modalConnectSubmissions = "connect:submissions"
+)
 
 func (b *Bot) cmdSetup(ctx context.Context, i *discordgo.InteractionCreate) {
 	if i.GuildID == "" {
@@ -350,14 +365,39 @@ func (b *Bot) cmdConnect(i *discordgo.InteractionCreate) {
 	})
 }
 
+func (b *Bot) cmdConnectSubmissions(i *discordgo.InteractionCreate) {
+	input := func(id, label, placeholder string) discordgo.MessageComponent {
+		return discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+			discordgo.TextInput{CustomID: id, Label: label, Style: discordgo.TextInputShort, Placeholder: placeholder, MaxLength: 200},
+		}}
+	}
+	b.respond(i, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseModal,
+		Data: &discordgo.InteractionResponseData{
+			CustomID: modalConnectSubmissions,
+			Title:    "Track submissions",
+			Components: []discordgo.MessageComponent{
+				input("username", "UB username (NIM)", "245150200111001"),
+				input("password", "UB password (used once, never stored)", "Visible while you type"),
+				input("key", "Or paste a Brone mobile key instead", "From Brone → Preferences → Security keys"),
+			},
+		},
+	})
+}
+
 func (b *Bot) handleModal(i *discordgo.InteractionCreate) {
 	data := i.ModalSubmitData()
-	if data.CustomID != modalConnectBrone {
+	switch data.CustomID {
+	case modalConnectBrone:
+		b.handleConnectBrone(i, data)
+	case modalConnectSubmissions:
+		b.handleConnectSubmissions(i, data)
+	default:
 		b.replyText(i, "❌ This form is no longer recognized.")
-		return
 	}
-	raw := modalValue(data, "url")
+}
 
+func (b *Bot) deferEphemeral(i *discordgo.InteractionCreate) (context.Context, context.CancelFunc) {
 	b.respond(i, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
 		Data: &discordgo.InteractionResponseData{Flags: discordgo.MessageFlagsEphemeral},
@@ -366,21 +406,38 @@ func (b *Bot) handleModal(i *discordgo.InteractionCreate) {
 	if base == nil {
 		base = context.Background()
 	}
-	ctx, cancel := context.WithTimeout(base, syncTimeout)
-	defer cancel()
+	return context.WithTimeout(base, syncTimeout)
+}
 
-	_, err := b.deps.Connector.Connect(ctx, raw)
+func (b *Bot) editCard(i *discordgo.InteractionCreate, card present.Card) {
+	embeds := []*discordgo.MessageEmbed{cardEmbed(card)}
+	if _, err := b.session.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{Embeds: &embeds}); err != nil {
+		b.log.Warn("interaction edit failed", "error", err)
+	}
+}
+
+func (b *Bot) handleConnectSubmissions(i *discordgo.InteractionCreate, data discordgo.ModalSubmitInteractionData) {
+	ctx, cancel := b.deferEphemeral(i)
+	defer cancel()
+	rep, err := b.deps.Submissions.Link(ctx, modalValue(data, "username"), modalValue(data, "password"), modalValue(data, "key"))
+	if err != nil {
+		b.log.Warn("turning on submission tracking failed", "error", err)
+	}
+	b.editCard(i, present.SubmissionsResultCard(rep, err))
+}
+
+func (b *Bot) handleConnectBrone(i *discordgo.InteractionCreate, data discordgo.ModalSubmitInteractionData) {
+	ctx, cancel := b.deferEphemeral(i)
+	defer cancel()
+	_, err := b.deps.Connector.Connect(ctx, modalValue(data, "url"))
+	if err != nil {
+		b.log.Warn("connecting brone failed", "error", err)
+	}
 	sh, herr := b.deps.Health.Source(ctx, domain.SourceBrone)
 	if herr != nil {
 		sh = app.SourceHealth{Source: domain.SourceBrone}
 	}
-	if err != nil {
-		b.log.Warn("connecting brone failed", "error", err)
-	}
-	embeds := []*discordgo.MessageEmbed{cardEmbed(present.ConnectResultCard(domain.SourceBrone, sh, err))}
-	if _, err := b.session.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{Embeds: &embeds}); err != nil {
-		b.log.Warn("interaction edit failed", "error", err)
-	}
+	b.editCard(i, present.ConnectResultCard(domain.SourceBrone, sh, err))
 }
 
 func modalValue(data discordgo.ModalSubmitInteractionData, id string) string {

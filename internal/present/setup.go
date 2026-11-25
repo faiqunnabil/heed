@@ -6,6 +6,7 @@ import (
 
 	"heed/internal/app"
 	"heed/internal/domain"
+	"heed/internal/ports"
 )
 
 const NotSetUp = "👋 Heed isn't set up yet. Run `/setup` with the code from the Heed logs, in the channel Heed should use."
@@ -79,6 +80,52 @@ func ConnectResultCard(src domain.Source, sh app.SourceHealth, err error) Card {
 	return Card{
 		Title:       "❌ Couldn't connect " + name,
 		Description: SyncHint(src, err),
+		Footer:      "Nothing was saved",
+		Level:       LevelError,
+	}
+}
+
+func SubmissionsResultCard(rep app.SyncReport, err error) Card {
+	switch {
+	case err == nil:
+		c := Card{
+			Title:       "✅ Submission tracking is on",
+			Description: "Heed checks Brone on every sync and stops reminding you about tasks you have submitted. Your password was used once to get a read-only key and was not stored.",
+			Level:       LevelSuccess,
+		}
+		value := "None of your open tasks are submitted yet."
+		if n := len(rep.Changes.Submitted); n > 0 {
+			value = listLines(rep.Changes.Submitted, func(it domain.Item) string { return "• " + Truncate(it.Title, 80) })
+		}
+		c.Fields = []Field{{Name: "Already submitted", Value: value}}
+		return c
+	case errors.Is(err, app.ErrMissingLogin):
+		return Card{
+			Title:       "❌ Nothing to connect",
+			Description: "Fill in your UB username and password, or paste a Brone mobile key.",
+			Level:       LevelError,
+		}
+	case errors.Is(err, app.ErrConnectedSyncFailed):
+		return Card{
+			Title:       "⚠️ Submission tracking is on, but the sync failed",
+			Description: SyncHint(domain.SourceBrone, err),
+			Footer:      "Heed will retry automatically",
+			Level:       LevelWarn,
+		}
+	case errors.Is(err, ports.ErrSourceAuth):
+		return Card{
+			Title: "❌ Brone didn't accept that login",
+			Description: "Brone signs most students in through UB SSO, which this form can't use. Instead, paste a mobile key:\n" +
+				"1. Sign in once in the **Moodle** app on your phone with the Brone site.\n" +
+				"2. In Brone on the web, open your profile → **Preferences** → **Security keys**.\n" +
+				"3. Copy the key for **Moodle mobile web service** and paste it into the key field of `/connect submissions`.",
+			Footer: "Nothing was saved",
+			Level:  LevelError,
+		}
+	}
+	return Card{
+		Title:       "❌ Couldn't turn on submission tracking",
+		Description: SyncHint(domain.SourceBrone, err),
 		Footer:      "Nothing was saved",
 		Level:       LevelError,
 	}
