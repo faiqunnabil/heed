@@ -2,6 +2,7 @@ package moodle_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -140,5 +141,26 @@ func TestSubmittedRejectsRevokedKey(t *testing.T) {
 	_, err := c.Submitted(context.Background(), []string{"102@127.0.0.1"})
 	if !errors.Is(err, ports.ErrSourceAuth) {
 		t.Fatalf("err = %v, want ErrSourceAuth", err)
+	}
+}
+
+func TestNormalizeKey(t *testing.T) {
+	c := moodle.New("https://brone.example", nil)
+	encoded := base64.StdEncoding.EncodeToString([]byte("0123abcd:::0f1e2d3c4b5a69788796a5b4c3d2e1f0:::privatetok"))
+	const key = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+	cases := [][2]string{
+		{key, key},
+		{"  " + key + " ", key},
+		{"moodlemobile://token=" + encoded, key},
+		{"moodlemobile://token=" + strings.TrimRight(encoded, "="), key},
+		{"moodlemobile://token=not-base64!", "moodlemobile://token=not-base64!"},
+	}
+	for _, c2 := range cases {
+		if got := c.NormalizeKey(c2[0]); got != c2[1] {
+			t.Errorf("NormalizeKey(%q) = %q, want %q", c2[0], got, c2[1])
+		}
+	}
+	if got := c.LaunchURL(); got != "https://brone.example/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=heed&urlscheme=moodlemobile" {
+		t.Errorf("LaunchURL = %q", got)
 	}
 }

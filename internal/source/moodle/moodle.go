@@ -2,6 +2,7 @@ package moodle
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -289,4 +290,27 @@ func withoutURL(err error) error {
 		return ue.Err
 	}
 	return err
+}
+
+func (c *Client) LaunchURL() string {
+	return c.base + "/admin/tool/mobile/launch.php?service=" + mobileService + "&passport=heed&urlscheme=moodlemobile"
+}
+
+func (c *Client) NormalizeKey(input string) string {
+	s := strings.TrimSpace(input)
+	_, encoded, found := strings.Cut(s, "token=")
+	if !found {
+		return s
+	}
+	encoded = strings.TrimRight(strings.TrimSpace(encoded), "/")
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding, base64.RawStdEncoding, base64.RawURLEncoding} {
+		raw, err := enc.DecodeString(encoded)
+		if err != nil {
+			continue
+		}
+		if parts := strings.Split(string(raw), ":::"); len(parts) >= 2 && parts[1] != "" {
+			return parts[1]
+		}
+	}
+	return s
 }
