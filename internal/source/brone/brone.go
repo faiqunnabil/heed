@@ -197,8 +197,10 @@ func eventURL(ev ical.Event) string {
 }
 
 var (
-	tagRe       = regexp.MustCompile(`<[^>]*>`)
-	footnoteRef = regexp.MustCompile(`\s*\[\d+\]`)
+	tagRe         = regexp.MustCompile(`<[^>]*>`)
+	breakTagRe    = regexp.MustCompile(`(?i)<br\s*/?>|</p>|</div>|</li>`)
+	listItemTagRe = regexp.MustCompile(`(?i)<li[^>]*>`)
+	footnoteRef   = regexp.MustCompile(`\s*\[\d+\]`)
 )
 
 const linksFooter = "\nLinks:\n------"
@@ -207,9 +209,22 @@ func cleanDescription(s string) string {
 	if before, _, found := strings.Cut(s, linksFooter); found {
 		s = footnoteRef.ReplaceAllString(before, "")
 	}
+	s = breakTagRe.ReplaceAllString(s, "\n")
+	s = listItemTagRe.ReplaceAllString(s, "\n• ")
 	s = tagRe.ReplaceAllString(s, " ")
 	s = html.UnescapeString(s)
-	s = strings.Join(strings.Fields(s), " ")
+
+	var lines []string
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.Join(strings.Fields(line), " ")
+		if rest, ok := strings.CutPrefix(line, "* "); ok {
+			line = "• " + rest
+		}
+		if line != "" && line != "•" {
+			lines = append(lines, line)
+		}
+	}
+	s = strings.Join(lines, "\n")
 	if r := []rune(s); len(r) > maxDescription {
 		s = string(r[:maxDescription-1]) + "…"
 	}

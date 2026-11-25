@@ -60,7 +60,7 @@ func TestFetch(t *testing.T) {
 	if a.Title != "Tugas 1" || a.Course != "Basis Data" {
 		t.Errorf("title/course = %q / %q", a.Title, a.Course)
 	}
-	if a.Description != "Kumpulkan & unggah PDF Maks 10 MB" {
+	if a.Description != "Kumpulkan & unggah PDF\nMaks 10 MB" {
 		t.Errorf("description = %q", a.Description)
 	}
 	if a.URL != "https://lms.example.test/mod/assign/view.php?id=7" {
