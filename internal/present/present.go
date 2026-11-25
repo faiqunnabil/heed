@@ -120,7 +120,7 @@ func urgencyMark(remaining time.Duration) string {
 		return "🔴"
 	case remaining <= 24*time.Hour:
 		return "🟠"
-	case remaining <= 72*time.Hour:
+	case remaining <= 84*time.Hour:
 		return "🟡"
 	default:
 		return "🟢"
