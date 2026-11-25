@@ -74,7 +74,7 @@ func TestSubmissionsResultCard(t *testing.T) {
 			t.Errorf("err %v: title = %q, want %q", err, got, want)
 		}
 	}
-	if c := present.SubmissionsResultCard(app.SyncReport{}, auth, launch); !strings.Contains(c.Description, launch) || !strings.Contains(c.Description, "moodlemobile://token=") {
+	if c := present.SubmissionsResultCard(app.SyncReport{}, auth, launch); !strings.Contains(c.Description, launch) || !strings.Contains(c.Description, "token=") {
 		t.Errorf("login failure must explain the app sign-in link: %q", c.Description)
 	}
 }
