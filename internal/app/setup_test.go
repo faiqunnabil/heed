@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,6 +121,10 @@ func (f *fakeAuth) Login(_ context.Context, user, pass string) (string, error) {
 	}
 	return "token-for-" + user, nil
 }
+
+func (f *fakeAuth) NormalizeKey(input string) string { return strings.TrimSpace(input) }
+
+func (f *fakeAuth) LaunchURL() string { return "https://brone.test/launch" }
 
 func (f *fakeAuth) Verify(_ context.Context, token string) (string, error) {
 	f.verified = token

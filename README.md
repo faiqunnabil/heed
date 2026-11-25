@@ -124,10 +124,11 @@ separately from the database volume.
    first sync. The URL is never posted in the channel.
 
 5. Optionally, run `/connect submissions` so Heed stops reminding you about tasks you have already
-   submitted. Enter your UB username and password once; Heed exchanges them for a read-only Brone
-   mobile key and does not store the password. If Brone only accepts UB SSO for your account, sign
-   in once in the Moodle mobile app, then paste the key from Brone → **Preferences** →
-   **Security keys** instead.
+   submitted. Enter your UB username and password once; Heed exchanges them for a Brone mobile key
+   and does not store the password. If your account signs in through UB SSO only, open
+   `https://brone.ub.ac.id/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=heed&urlscheme=moodlemobile`
+   in your browser, sign in, and paste the `moodlemobile://token=…` address the browser ends up on
+   into the key field instead.
 
 On first sync, every assignment already inside a reminder window receives a single message for its
 most urgent offset, so several messages may arrive at once.
@@ -158,7 +159,7 @@ be stored from the command line with `heed secret set brone_ical_url`, which rea
 | `/settings view\|reminders\|quiet-hours\|brief\|mentions\|reset` | View or change settings |
 | `/setup [code]` | Make the current channel Heed's home; the code is needed on first run only |
 | `/connect brone` | Link your Brone calendar through a private form |
-| `/connect submissions` | Skip reminders for submitted tasks (signs in once to get a read-only Brone key) |
+| `/connect submissions` | Skip reminders for submitted tasks (signs in once to get a Brone mobile key) |
 | `/help` | Command list and data sources |
 | `/ping` | Liveness check |
 
@@ -208,9 +209,9 @@ restores the environment defaults.
   and stripped from every log line and error message.
 - The calendar URL is entered through a private Discord form (`/connect brone`) or the CLI. It is
   never posted as a message.
-- For submission tracking, the UB password is used once to request a read-only mobile key and is
-  never stored or logged. Only the key is kept, encrypted. You can revoke it any time in Brone under
-  **Preferences → Security keys**.
+- For submission tracking, the UB password is used once to request a Brone mobile key and is never
+  stored or logged. Only the key is kept, encrypted, and Heed only calls read functions with it. The
+  key carries the same access as the Moodle app, so treat it like a password.
 - The bot serves a single channel and a single owner. Claiming it requires a one-time code that is
   only shown in the server logs.
 - The container runs as a non-root user on a distroless image with a read-only filesystem and all

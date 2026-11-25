@@ -159,6 +159,8 @@ var ErrMissingLogin = errors.New("a username and password, or a mobile key, is r
 type MobileAuth interface {
 	Login(ctx context.Context, username, password string) (string, error)
 	Verify(ctx context.Context, token string) (string, error)
+	NormalizeKey(input string) string
+	LaunchURL() string
 }
 
 type SubmissionLinker struct {
@@ -172,8 +174,10 @@ func NewSubmissionLinker(secretName string, auth MobileAuth, secrets SecretWrite
 	return &SubmissionLinker{secretName: secretName, auth: auth, secrets: secrets, syncer: syncer}
 }
 
+func (l *SubmissionLinker) LaunchURL() string { return l.auth.LaunchURL() }
+
 func (l *SubmissionLinker) Link(ctx context.Context, username, password, key string) (SyncReport, error) {
-	token := strings.TrimSpace(key)
+	token := l.auth.NormalizeKey(key)
 	if token == "" {
 		username = strings.TrimSpace(username)
 		if username == "" || password == "" {

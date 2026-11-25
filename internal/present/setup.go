@@ -9,8 +9,6 @@ import (
 	"heed/internal/ports"
 )
 
-const securityKeysURL = "https://brone.ub.ac.id/user/managetoken.php"
-
 const NotSetUp = "👋 Heed isn't set up yet. Run `/setup` with the code from the Heed logs, in the channel Heed should use."
 
 func SetupBanner(invite, code string) string {
@@ -87,12 +85,12 @@ func ConnectResultCard(src domain.Source, sh app.SourceHealth, err error) Card {
 	}
 }
 
-func SubmissionsResultCard(rep app.SyncReport, err error) Card {
+func SubmissionsResultCard(rep app.SyncReport, err error, launchURL string) Card {
 	switch {
 	case err == nil:
 		c := Card{
 			Title:       "✅ Submission tracking is on",
-			Description: "Heed checks Brone on every sync and stops reminding you about tasks you have submitted. Your password was used once to get a read-only key and was not stored.",
+			Description: "Heed checks Brone on every sync and stops reminding you about tasks you have submitted. Your Brone key is stored encrypted and only used to read submission status.",
 			Level:       LevelSuccess,
 		}
 		value := "None of your open tasks are submitted yet."
@@ -117,10 +115,10 @@ func SubmissionsResultCard(rep app.SyncReport, err error) Card {
 	case errors.Is(err, ports.ErrSourceAuth):
 		return Card{
 			Title: "❌ Brone didn't accept that login",
-			Description: "Brone signs most students in through UB SSO, which this form can't use. Instead, paste a mobile key:\n" +
-				"1. Sign in once in the **Moodle** app on your phone with the Brone site.\n" +
-				"2. In Brone on the web, open your profile → **Preferences** → **Security keys** (" + securityKeysURL + ").\n" +
-				"3. Copy the key for **Moodle mobile web service** and paste it into the key field of `/connect submissions`.",
+			Description: "Brone signs most students in through UB SSO, which this form can't use. Get a Brone key through the app sign-in instead:\n" +
+				"1. Open this link in your browser and sign in with UB SSO: " + launchURL + "\n" +
+				"2. Your browser then shows an address starting with `moodlemobile://token=`. In Firefox or Zen it appears on an error page; in Chrome or Edge, open DevTools (F12) → **Network** before signing in, then copy the **Location** header of the `launch.php` request.\n" +
+				"3. Run `/connect submissions` again and paste that whole address into the key field.",
 			Footer: "Nothing was saved",
 			Level:  LevelError,
 		}

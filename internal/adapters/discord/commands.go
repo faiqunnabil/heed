@@ -379,7 +379,7 @@ func (b *Bot) cmdConnectSubmissions(i *discordgo.InteractionCreate) {
 			Components: []discordgo.MessageComponent{
 				input("username", "UB username (NIM)", "245150200111001"),
 				input("password", "UB password (used once, never stored)", "Visible while you type"),
-				input("key", "Or paste a Brone mobile key instead", "From Brone → Preferences → Security keys"),
+				input("key", "Or paste a Brone key instead", "moodlemobile://token=…"),
 			},
 		},
 	})
@@ -423,7 +423,7 @@ func (b *Bot) handleConnectSubmissions(i *discordgo.InteractionCreate, data disc
 	if err != nil {
 		b.log.Warn("turning on submission tracking failed", "error", err)
 	}
-	b.editCard(i, present.SubmissionsResultCard(rep, err))
+	b.editCard(i, present.SubmissionsResultCard(rep, err, b.deps.Submissions.LaunchURL()))
 }
 
 func (b *Bot) handleConnectBrone(i *discordgo.InteractionCreate, data discordgo.ModalSubmitInteractionData) {
