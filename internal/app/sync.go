@@ -33,11 +33,14 @@ type DeadlineChange struct {
 }
 
 type SyncChanges struct {
-	New   []domain.Item
-	Moved []DeadlineChange
+	New       []domain.Item
+	Moved     []DeadlineChange
+	Submitted []domain.Item
 }
 
-func (c SyncChanges) Empty() bool { return len(c.New) == 0 && len(c.Moved) == 0 }
+func (c SyncChanges) Empty() bool {
+	return len(c.New) == 0 && len(c.Moved) == 0 && len(c.Submitted) == 0
+}
 
 type ChangeNotifier interface {
 	NotifyChanges(ctx context.Context, src domain.Source, c SyncChanges) error
@@ -54,6 +57,7 @@ type Syncer struct {
 	alerter    ports.Alerter
 	alertAfter int
 	changes    ChangeNotifier
+	submitted  ports.SubmissionChecker
 }
 
 func NewSyncer(src ports.Source, repo ports.ItemRepository, runs ports.SyncLog, clk clock.Clock, log *slog.Logger) *Syncer {
@@ -67,6 +71,12 @@ func (s *Syncer) SetAlerter(a ports.Alerter, after int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.alerter, s.alertAfter = a, after
+}
+
+func (s *Syncer) SetSubmissionChecker(c ports.SubmissionChecker) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.submitted = c
 }
 
 func (s *Syncer) SetChangeNotifier(n ChangeNotifier) {
@@ -110,7 +120,7 @@ func (s *Syncer) sync(ctx context.Context, now time.Time) (SyncReport, error) {
 	if err != nil {
 		return rep, fmt.Errorf("list %s items: %w", s.src.Name(), err)
 	}
-	plan, rep := planSync(now, s.src.Name(), existing, fetched)
+	plan, rep := planSync(now, s.src.Name(), existing, fetched, s.checkSubmissions(ctx, now, existing, fetched))
 	if !plan.Empty() {
 		if err := s.repo.Apply(ctx, plan); err != nil {
 			return rep, fmt.Errorf("apply %s changes: %w", s.src.Name(), err)
@@ -173,7 +183,36 @@ func truncateRunes(s string, n int) string {
 	return s
 }
 
-func planSync(now time.Time, src domain.Source, existing, fetched []domain.Item) (ports.ChangeSet, SyncReport) {
+func (s *Syncer) checkSubmissions(ctx context.Context, now time.Time, existing, fetched []domain.Item) map[string]bool {
+	if s.submitted == nil {
+		return nil
+	}
+	finished := map[string]bool{}
+	for _, e := range existing {
+		if e.Status == domain.StatusDone || e.Status == domain.StatusDismissed {
+			finished[e.ExternalID] = true
+		}
+	}
+	var candidates []string
+	for _, f := range fetched {
+		if f.ExternalID != "" && !finished[f.ExternalID] && !f.DueAt.Before(now.Add(-gracePast)) {
+			candidates = append(candidates, f.ExternalID)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	submitted, err := s.submitted.Submitted(ctx, candidates)
+	switch {
+	case errors.Is(err, ports.ErrSourceNotConfigured):
+		return nil
+	case err != nil:
+		s.log.Warn("submission check failed", "source", s.src.Name(), "error", err)
+	}
+	return submitted
+}
+
+func planSync(now time.Time, src domain.Source, existing, fetched []domain.Item, submitted map[string]bool) (ports.ChangeSet, SyncReport) {
 	rep := SyncReport{Source: src, At: now}
 	cs := ports.ChangeSet{At: now}
 
@@ -205,9 +244,12 @@ func planSync(now time.Time, src domain.Source, existing, fetched []domain.Item)
 				continue
 			}
 			f.Source, f.Status = src, domain.StatusOpen
+			if submitted[ext] {
+				f.Status = domain.StatusDone
+			}
 			cs.Insert = append(cs.Insert, f)
 			rep.Added++
-			if len(existing) > 0 && f.DueAt.After(now) {
+			if len(existing) > 0 && f.DueAt.After(now) && !submitted[ext] {
 				rep.Changes.New = append(rep.Changes.New, f)
 			}
 			continue
@@ -222,13 +264,19 @@ func planSync(now time.Time, src domain.Source, existing, fetched []domain.Item)
 		}
 		if dueChanged {
 			cs.ResetReminders = append(cs.ResetReminders, e.ID)
-			if e.Status == domain.StatusOpen && f.DueAt.After(now) {
+			if e.Status == domain.StatusOpen && f.DueAt.After(now) && !submitted[ext] {
 				u := e
 				u.Title, u.Course, u.URL, u.DueAt = f.Title, f.Course, f.URL, f.DueAt
 				rep.Changes.Moved = append(rep.Changes.Moved, DeadlineChange{Item: u, From: e.DueAt})
 			}
 		}
-		if e.Status == domain.StatusRemoved {
+		switch {
+		case submitted[ext] && (e.Status == domain.StatusOpen || e.Status == domain.StatusRemoved):
+			cs.SetStatus = append(cs.SetStatus, ports.StatusChange{ID: e.ID, Status: domain.StatusDone})
+			done := e
+			done.Title, done.Course, done.URL, done.DueAt = f.Title, f.Course, f.URL, f.DueAt
+			rep.Changes.Submitted = append(rep.Changes.Submitted, done)
+		case e.Status == domain.StatusRemoved:
 			cs.SetStatus = append(cs.SetStatus, ports.StatusChange{ID: e.ID, Status: domain.StatusOpen})
 			rep.Reopened++
 		}

@@ -107,6 +107,14 @@ func ChangesCard(src domain.Source, c app.SyncChanges) Card {
 			}),
 		})
 	}
-	card.Footer = "Reminders follow the new deadlines automatically"
+	if len(c.Submitted) > 0 {
+		card.Fields = append(card.Fields, Field{
+			Name: "✅ Submitted",
+			Value: listLines(c.Submitted, func(it domain.Item) string {
+				return "• **" + Truncate(it.Title, 70) + "** · reminders stopped"
+			}),
+		})
+	}
+	card.Footer = "Reminders follow these changes automatically"
 	return card
 }

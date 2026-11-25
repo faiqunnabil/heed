@@ -225,3 +225,68 @@ func TestSyncIgnoresUnconfiguredSource(t *testing.T) {
 		t.Fatalf("connecting the source must not announce a recovery: %+v", al.alerts)
 	}
 }
+
+type fakeChecker struct {
+	submitted map[string]bool
+	err       error
+	asked     [][]string
+}
+
+func (f *fakeChecker) Submitted(_ context.Context, ids []string) (map[string]bool, error) {
+	f.asked = append(f.asked, ids)
+	return f.submitted, f.err
+}
+
+func TestSyncMarksSubmittedTasksDone(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)), feedItem("b", t0.Add(72*time.Hour)))
+	cn := &fakeChangeNotifier{}
+	e.sync.SetChangeNotifier(cn)
+	e.run(t)
+
+	checker := &fakeChecker{submitted: map[string]bool{"a": true, "new": true}}
+	e.sync.SetSubmissionChecker(checker)
+	e.src.items = append(e.src.items, feedItem("new", t0.Add(96*time.Hour)))
+	e.run(t)
+
+	if got := e.itemByExt(t, "a").Status; got != domain.StatusDone {
+		t.Errorf("submitted task status = %s, want done", got)
+	}
+	if got := e.itemByExt(t, "b").Status; got != domain.StatusOpen {
+		t.Errorf("pending task status = %s, want open", got)
+	}
+	if got := e.itemByExt(t, "new").Status; got != domain.StatusDone {
+		t.Errorf("new submitted task status = %s, want done", got)
+	}
+	if len(cn.calls) != 1 || len(cn.calls[0].Submitted) != 1 || cn.calls[0].Submitted[0].ExternalID != "a" || len(cn.calls[0].New) != 0 {
+		t.Fatalf("changes = %+v", cn.calls)
+	}
+
+	e.run(t)
+	if last := checker.asked[len(checker.asked)-1]; len(last) != 1 || last[0] != "b" {
+		t.Errorf("finished tasks must not be checked again: asked %v", last)
+	}
+	if len(cn.calls) != 1 {
+		t.Errorf("an unchanged sync must stay silent: %+v", cn.calls)
+	}
+
+	rem, n := newReminders(e)
+	e.clk.Advance(30 * time.Hour)
+	if _, err := rem.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range n.calls {
+		if d.Item.ExternalID == "a" || d.Item.ExternalID == "new" {
+			t.Errorf("a submitted task was reminded: %s", d.Item.ExternalID)
+		}
+	}
+}
+
+func TestSyncSurvivesSubmissionCheckFailure(t *testing.T) {
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)))
+	e.sync.SetSubmissionChecker(&fakeChecker{err: errors.New("brone down")})
+	rep := e.run(t)
+	if rep.Added != 1 || e.itemByExt(t, "a").Status != domain.StatusOpen {
+		t.Fatalf("sync must succeed without submission data: %+v", rep)
+	}
+}
