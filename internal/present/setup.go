@@ -116,9 +116,10 @@ func SubmissionsResultCard(rep app.SyncReport, err error, launchURL string) Card
 		return Card{
 			Title: "❌ Brone didn't accept that login",
 			Description: "Brone signs most students in through UB SSO, which this form can't use. Get a Brone key through the app sign-in instead:\n" +
-				"1. Open this link in your browser and sign in with UB SSO: " + launchURL + "\n" +
-				"2. Your browser then shows an address starting with `moodlemobile://token=`. In Firefox or Zen it appears on an error page; in Chrome or Edge, open DevTools (F12) → **Network** before signing in, then copy the **Location** header of the `launch.php` request.\n" +
-				"3. Run `/connect submissions` again and paste that whole address into the key field.",
+				"1. Sign in to Brone in your browser as usual.\n" +
+				"2. Paste this into the address bar and press Enter: `" + launchURL + "`\n" +
+				"3. Press `Ctrl+F`, search for `token=`, and copy that whole line.\n" +
+				"4. Run `/connect submissions` again and paste it into the key field. Heed picks the key out of it.",
 			Footer: "Nothing was saved",
 			Level:  LevelError,
 		}

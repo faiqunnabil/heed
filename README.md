@@ -125,10 +125,10 @@ separately from the database volume.
 
 5. Optionally, run `/connect submissions` so Heed stops reminding you about tasks you have already
    submitted. Enter your UB username and password once; Heed exchanges them for a Brone mobile key
-   and does not store the password. If your account signs in through UB SSO only, open
-   `https://brone.ub.ac.id/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=heed&urlscheme=moodlemobile`
-   in your browser, sign in, and paste the `moodlemobile://token=…` address the browser ends up on
-   into the key field instead.
+   and does not store the password. If your account signs in through UB SSO only, sign in to Brone
+   in your browser, open
+   `view-source:https://brone.ub.ac.id/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=heed&urlscheme=moodlemobile&confirmed=1`,
+   find the line containing `token=`, and paste it into the key field instead.
 
 On first sync, every assignment already inside a reminder window receives a single message for its
 most urgent offset, so several messages may arrive at once.
