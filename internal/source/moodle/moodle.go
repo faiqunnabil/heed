@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -35,6 +36,7 @@ type Client struct {
 	client    *http.Client
 	userAgent string
 	now       func() time.Time
+	log       *slog.Logger
 }
 
 type Option func(*Client)
@@ -45,9 +47,11 @@ func WithUserAgent(ua string) Option { return func(m *Client) { m.userAgent = ua
 
 func WithClock(now func() time.Time) Option { return func(m *Client) { m.now = now } }
 
+func WithLogger(l *slog.Logger) Option { return func(m *Client) { m.log = l } }
+
 func New(baseURL string, token TokenProvider, opts ...Option) *Client {
 	base := strings.TrimRight(baseURL, "/")
-	c := &Client{base: base, token: token, userAgent: "heed", now: time.Now}
+	c := &Client{base: base, token: token, userAgent: "heed", now: time.Now, log: slog.New(slog.DiscardHandler)}
 	if u, err := url.Parse(base); err == nil {
 		c.host = strings.ToLower(u.Hostname())
 	}
@@ -112,9 +116,11 @@ func (c *Client) Submitted(ctx context.Context, externalIDs []string) (map[strin
 	if err != nil {
 		return nil, err
 	}
+	c.log.Debug("submission check", "candidates", len(ids), "pending_actions", len(pending))
 	out := map[string]bool{}
 	for id, ext := range ids {
 		if pending[id] {
+			c.log.Debug("submission pending", "event", id)
 			continue
 		}
 		done, err := c.eventCompleted(ctx, token, id)
@@ -178,39 +184,79 @@ func (c *Client) eventCompleted(ctx context.Context, token string, eventID int64
 	if err := c.call(ctx, token, "core_calendar_get_calendar_event_by_id", params, &ev); err != nil {
 		var me *moodleError
 		if errors.As(err, &me) && !me.authFailure() {
+			c.log.Debug("event lookup failed", "event", eventID, "code", me.Code)
 			return false, nil
 		}
 		return false, err
 	}
 	instance := strconv.FormatInt(ev.Event.Instance, 10)
+	c.log.Debug("event resolved", "event", eventID, "module", ev.Event.ModuleName, "instance", ev.Event.Instance)
 
 	switch ev.Event.ModuleName {
 	case "assign":
-		var st struct {
-			LastAttempt struct {
-				Submission     *struct{ Status string } `json:"submission"`
-				TeamSubmission *struct{ Status string } `json:"teamsubmission"`
-			} `json:"lastattempt"`
-		}
-		if err := c.call(ctx, token, "mod_assign_get_submission_status", url.Values{"assignid": {instance}}, &st); err != nil {
-			return false, ignoreActivityError(err)
-		}
-		for _, s := range []*struct{ Status string }{st.LastAttempt.Submission, st.LastAttempt.TeamSubmission} {
-			if s != nil && s.Status == "submitted" {
-				return true, nil
+		status, err := c.assignmentStatus(ctx, token, eventID, instance)
+		var me *moodleError
+		if errors.As(err, &me) && me.Code == "invalidrecord" {
+			if assignID, cmErr := c.moduleInstance(ctx, token, instance); cmErr == nil {
+				status, err = c.assignmentStatus(ctx, token, eventID, assignID)
 			}
 		}
+		if err != nil {
+			c.log.Debug("assignment status failed", "event", eventID, "error", err)
+			return false, ignoreActivityError(err)
+		}
+		return status, nil
 	case "quiz":
 		var at struct {
 			Attempts []json.RawMessage `json:"attempts"`
 		}
 		params := url.Values{"quizid": {instance}, "status": {"finished"}}
 		if err := c.call(ctx, token, "mod_quiz_get_user_attempts", params, &at); err != nil {
+			c.log.Debug("quiz attempts failed", "event", eventID, "error", err)
 			return false, ignoreActivityError(err)
 		}
+		c.log.Debug("quiz attempts", "event", eventID, "finished", len(at.Attempts))
 		return len(at.Attempts) > 0, nil
 	}
 	return false, nil
+}
+
+func (c *Client) assignmentStatus(ctx context.Context, token string, eventID int64, assignID string) (bool, error) {
+	var st struct {
+		LastAttempt struct {
+			Submission     *struct{ Status string } `json:"submission"`
+			TeamSubmission *struct{ Status string } `json:"teamsubmission"`
+		} `json:"lastattempt"`
+	}
+	if err := c.call(ctx, token, "mod_assign_get_submission_status", url.Values{"assignid": {assignID}}, &st); err != nil {
+		return false, err
+	}
+	status := func(s *struct{ Status string }) string {
+		if s == nil {
+			return ""
+		}
+		return s.Status
+	}
+	sub, team := status(st.LastAttempt.Submission), status(st.LastAttempt.TeamSubmission)
+	c.log.Debug("assignment status", "event", eventID, "assign", assignID, "submission", sub, "team", team)
+	return sub == "submitted" || team == "submitted", nil
+}
+
+func (c *Client) moduleInstance(ctx context.Context, token, cmid string) (string, error) {
+	var resp struct {
+		CM struct {
+			Instance int64  `json:"instance"`
+			ModName  string `json:"modname"`
+		} `json:"cm"`
+	}
+	if err := c.call(ctx, token, "core_course_get_course_module", url.Values{"cmid": {cmid}}, &resp); err != nil {
+		return "", err
+	}
+	if resp.CM.Instance == 0 {
+		return "", errors.New("moodle: course module has no instance")
+	}
+	c.log.Debug("course module resolved", "cmid", cmid, "module", resp.CM.ModName, "instance", resp.CM.Instance)
+	return strconv.FormatInt(resp.CM.Instance, 10), nil
 }
 
 func ignoreActivityError(err error) error {

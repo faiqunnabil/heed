@@ -52,15 +52,25 @@ func (f *fakeMoodle) handler(t *testing.T) http.Handler {
 		case "core_calendar_get_action_events_by_timesort":
 			reply(map[string]any{"events": []map[string]any{{"id": 101}}})
 		case "core_calendar_get_calendar_event_by_id":
-			modules := map[string][2]any{"102": {"assign", 1}, "103": {"quiz", 2}, "104": {"assign", 3}, "106": {"forum", 4}}
+			modules := map[string][2]any{"102": {"assign", 501}, "103": {"quiz", 2}, "104": {"assign", 3}, "106": {"forum", 4}}
 			m, ok := modules[r.Form.Get("eventid")]
 			if !ok {
 				reply(map[string]string{"exception": "moodle_exception", "errorcode": "invalidrecord"})
 				return
 			}
 			reply(map[string]any{"event": map[string]any{"modulename": m[0], "instance": m[1]}})
+		case "core_course_get_course_module":
+			if r.Form.Get("cmid") != "501" {
+				reply(map[string]string{"exception": "moodle_exception", "errorcode": "invalidrecord"})
+				return
+			}
+			reply(map[string]any{"cm": map[string]any{"instance": 1, "modname": "assign"}})
 		case "mod_assign_get_submission_status":
-			status := map[string]string{"1": "submitted", "3": "new"}[r.Form.Get("assignid")]
+			status, ok := map[string]string{"1": "submitted", "3": "new"}[r.Form.Get("assignid")]
+			if !ok {
+				reply(map[string]string{"exception": "moodle_exception", "errorcode": "invalidrecord"})
+				return
+			}
 			reply(map[string]any{"lastattempt": map[string]any{"submission": map[string]string{"status": status}}})
 		case "mod_quiz_get_user_attempts":
 			reply(map[string]any{"attempts": []map[string]any{{"id": 9}}})

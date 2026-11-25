@@ -75,7 +75,7 @@ func newRuntime(ctx context.Context, cfg config.Config, log *slog.Logger) (*runt
 		return nil, err
 	}
 	rt.connector = app.NewConnector(secrets.NameBroneICalURL, rt.testBroneURL, rt.vault, rt.syncer)
-	mdl := moodle.New(cfg.BroneBaseURL, rt.broneToken, moodle.WithUserAgent("heed/"+version))
+	mdl := moodle.New(cfg.BroneBaseURL, rt.broneToken, moodle.WithUserAgent("heed/"+version), moodle.WithLogger(log))
 	rt.syncer.SetSubmissionChecker(mdl)
 	rt.submissions = app.NewSubmissionLinker(secrets.NameBroneWSToken, mdl, rt.vault, rt.syncer)
 	return rt, nil
