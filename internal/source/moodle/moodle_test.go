@@ -153,6 +153,7 @@ func TestNormalizeKey(t *testing.T) {
 		{"  " + key + " ", key},
 		{"moodlemobile://token=" + encoded, key},
 		{"moodlemobile://token=" + strings.TrimRight(encoded, "="), key},
+		{`<a href="moodlemobile://token=` + encoded + `" id="launchapp">Click here to launch the app</a>`, key},
 		{"moodlemobile://token=not-base64!", "moodlemobile://token=not-base64!"},
 	}
 	for _, c2 := range cases {
@@ -160,7 +161,7 @@ func TestNormalizeKey(t *testing.T) {
 			t.Errorf("NormalizeKey(%q) = %q, want %q", c2[0], got, c2[1])
 		}
 	}
-	if got := c.LaunchURL(); got != "https://brone.example/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=heed&urlscheme=moodlemobile" {
+	if got := c.LaunchURL(); got != "view-source:https://brone.example/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=heed&urlscheme=moodlemobile&confirmed=1" {
 		t.Errorf("LaunchURL = %q", got)
 	}
 }

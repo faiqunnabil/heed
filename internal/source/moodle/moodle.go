@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -293,18 +294,19 @@ func withoutURL(err error) error {
 }
 
 func (c *Client) LaunchURL() string {
-	return c.base + "/admin/tool/mobile/launch.php?service=" + mobileService + "&passport=heed&urlscheme=moodlemobile"
+	return "view-source:" + c.base + "/admin/tool/mobile/launch.php?service=" + mobileService + "&passport=heed&urlscheme=moodlemobile&confirmed=1"
 }
+
+var launchTokenRe = regexp.MustCompile(`token=([A-Za-z0-9+/_-]+=*)`)
 
 func (c *Client) NormalizeKey(input string) string {
 	s := strings.TrimSpace(input)
-	_, encoded, found := strings.Cut(s, "token=")
-	if !found {
+	m := launchTokenRe.FindStringSubmatch(s)
+	if m == nil {
 		return s
 	}
-	encoded = strings.TrimRight(strings.TrimSpace(encoded), "/")
 	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding, base64.RawStdEncoding, base64.RawURLEncoding} {
-		raw, err := enc.DecodeString(encoded)
+		raw, err := enc.DecodeString(m[1])
 		if err != nil {
 			continue
 		}
