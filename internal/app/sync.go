@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -119,6 +120,10 @@ func (s *Syncer) sync(ctx context.Context, now time.Time) (SyncReport, error) {
 }
 
 func (s *Syncer) record(ctx context.Context, start time.Time, rep SyncReport, runErr error) {
+	// A source that was never connected is a setup step, not a sync failure.
+	if errors.Is(runErr, ports.ErrSourceNotConfigured) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 

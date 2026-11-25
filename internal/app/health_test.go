@@ -8,6 +8,7 @@ import (
 
 	"heed/internal/app"
 	"heed/internal/domain"
+	"heed/internal/ports"
 )
 
 type alert struct {
@@ -201,5 +202,26 @@ func TestSyncDoesNotAnnounceChangesToFinishedTasks(t *testing.T) {
 	e.run(t)
 	if len(cn.calls) != 0 {
 		t.Fatalf("done task must not be announced: %+v", cn.calls)
+	}
+}
+
+func TestSyncIgnoresUnconfiguredSource(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)))
+	al := &fakeAlerter{}
+	e.sync.SetAlerter(al, 3)
+
+	e.src.err = &ports.SourceError{Kind: ports.ErrSourceNotConfigured, Msg: "brone: not connected"}
+	for range 5 {
+		_, _ = e.sync.Run(ctx)
+		e.clk.Advance(20 * time.Minute)
+	}
+	if runs, _ := e.repo.RecentSyncRuns(ctx, domain.SourceBrone, 10); len(runs) != 0 {
+		t.Fatalf("unconfigured runs must not be recorded: %+v", runs)
+	}
+
+	e.runOutcome(false)
+	if len(al.alerts) != 0 {
+		t.Fatalf("connecting the source must not announce a recovery: %+v", al.alerts)
 	}
 }
