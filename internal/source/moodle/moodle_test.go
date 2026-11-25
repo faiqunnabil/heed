@@ -49,6 +49,15 @@ func (f *fakeMoodle) handler(t *testing.T) http.Handler {
 		switch fn {
 		case "core_webservice_get_site_info":
 			reply(map[string]any{"fullname": "Abil", "userid": 7})
+		case "core_enrol_get_users_courses":
+			if r.Form.Get("userid") != "7" {
+				t.Errorf("userid = %q", r.Form.Get("userid"))
+			}
+			reply([]map[string]any{
+				{"shortname": "CIF61233_2024|174.04.17|2026.1", "fullname": "Administrasi Sistem   Server &amp; Jaringan"},
+				{"shortname": "COM60051", "fullname": "Metodologi Penelitian"},
+				{"shortname": "", "fullname": "Ignored"},
+			})
 		case "core_calendar_get_action_events_by_timesort":
 			reply(map[string]any{"events": []map[string]any{{"id": 101}}})
 		case "core_calendar_get_calendar_event_by_id":
@@ -173,5 +182,34 @@ func TestNormalizeKey(t *testing.T) {
 	}
 	if got := c.LaunchURL(); got != "view-source:https://brone.example/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=heed&urlscheme=moodlemobile&confirmed=1" {
 		t.Errorf("LaunchURL = %q", got)
+	}
+}
+
+func TestCourseNames(t *testing.T) {
+	c, f := newClient(t, token)
+	names, err := c.CourseNames(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"CIF61233": "Administrasi Sistem Server & Jaringan", "COM60051": "Metodologi Penelitian"}
+	if len(names) != len(want) {
+		t.Fatalf("names = %v, want %v", names, want)
+	}
+	for k, v := range want {
+		if names[k] != v {
+			t.Errorf("%s = %q, want %q", k, names[k], v)
+		}
+	}
+
+	calls := len(f.calls)
+	if _, err := c.CourseNames(context.Background()); err != nil || len(f.calls) != calls {
+		t.Errorf("course names must be cached: err=%v calls %d -> %d", err, calls, len(f.calls))
+	}
+}
+
+func TestCourseNamesRejectsRevokedKey(t *testing.T) {
+	c, _ := newClient(t, "revoked")
+	if _, err := c.CourseNames(context.Background()); !errors.Is(err, ports.ErrSourceAuth) {
+		t.Fatalf("err = %v, want ErrSourceAuth", err)
 	}
 }

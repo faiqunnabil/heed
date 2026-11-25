@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"heed/internal/ports"
@@ -25,6 +27,7 @@ const (
 	actionPageSize = 50
 	actionPages    = 10
 	lookbackWindow = 60 * 24 * time.Hour
+	courseCacheTTL = 6 * time.Hour
 )
 
 type TokenProvider func(ctx context.Context) (string, error)
@@ -37,6 +40,10 @@ type Client struct {
 	userAgent string
 	now       func() time.Time
 	log       *slog.Logger
+
+	mu            sync.Mutex
+	courses       map[string]string
+	coursesExpire time.Time
 }
 
 type Option func(*Client)
@@ -95,6 +102,50 @@ func (c *Client) Verify(ctx context.Context, token string) (string, error) {
 		return "", err
 	}
 	return info.FullName, nil
+}
+
+var yearSuffix = regexp.MustCompile(`_\d{4}$`)
+
+func courseCode(shortname string) string {
+	code, _, _ := strings.Cut(shortname, "|")
+	return yearSuffix.ReplaceAllString(strings.TrimSpace(code), "")
+}
+
+func (c *Client) CourseNames(ctx context.Context) (map[string]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.courses != nil && c.now().Before(c.coursesExpire) {
+		return c.courses, nil
+	}
+
+	token, err := c.token(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var info struct {
+		UserID int64 `json:"userid"`
+	}
+	if err := c.call(ctx, token, "core_webservice_get_site_info", nil, &info); err != nil {
+		return nil, err
+	}
+	var courses []struct {
+		ShortName string `json:"shortname"`
+		FullName  string `json:"fullname"`
+	}
+	params := url.Values{"userid": {strconv.FormatInt(info.UserID, 10)}}
+	if err := c.call(ctx, token, "core_enrol_get_users_courses", params, &courses); err != nil {
+		return nil, err
+	}
+	names := make(map[string]string, len(courses))
+	for _, course := range courses {
+		code, name := courseCode(course.ShortName), strings.Join(strings.Fields(html.UnescapeString(course.FullName)), " ")
+		if code != "" && name != "" {
+			names[code] = name
+		}
+	}
+	c.log.Debug("course names loaded", "courses", len(names))
+	c.courses, c.coursesExpire = names, c.now().Add(courseCacheTTL)
+	return names, nil
 }
 
 func (c *Client) Submitted(ctx context.Context, externalIDs []string) (map[string]bool, error) {
@@ -282,7 +333,20 @@ func (e *moodleError) authFailure() bool {
 	return false
 }
 
+var readFunctions = map[string]bool{
+	"core_webservice_get_site_info":               true,
+	"core_enrol_get_users_courses":                true,
+	"core_calendar_get_action_events_by_timesort": true,
+	"core_calendar_get_calendar_event_by_id":      true,
+	"core_course_get_course_module":               true,
+	"mod_assign_get_submission_status":            true,
+	"mod_quiz_get_user_attempts":                  true,
+}
+
 func (c *Client) call(ctx context.Context, token, function string, params url.Values, out any) error {
+	if !readFunctions[function] {
+		return fmt.Errorf("moodle: %s is not on the read-only allowlist", function)
+	}
 	form := url.Values{"wstoken": {token}, "wsfunction": {function}, "moodlewsrestformat": {"json"}}
 	for k, v := range params {
 		form[k] = v

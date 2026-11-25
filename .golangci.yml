@@ -37,6 +37,7 @@ linters:
       locale: US
       ignore-rules:
         - cancelled
+        - enrol
   exclusions:
     generated: strict
     presets:
