@@ -9,6 +9,8 @@ import (
 	"heed/internal/ports"
 )
 
+const securityKeysURL = "https://brone.ub.ac.id/user/managetoken.php"
+
 const NotSetUp = "👋 Heed isn't set up yet. Run `/setup` with the code from the Heed logs, in the channel Heed should use."
 
 func SetupBanner(invite, code string) string {
@@ -117,7 +119,7 @@ func SubmissionsResultCard(rep app.SyncReport, err error) Card {
 			Title: "❌ Brone didn't accept that login",
 			Description: "Brone signs most students in through UB SSO, which this form can't use. Instead, paste a mobile key:\n" +
 				"1. Sign in once in the **Moodle** app on your phone with the Brone site.\n" +
-				"2. In Brone on the web, open your profile → **Preferences** → **Security keys**.\n" +
+				"2. In Brone on the web, open your profile → **Preferences** → **Security keys** (" + securityKeysURL + ").\n" +
 				"3. Copy the key for **Moodle mobile web service** and paste it into the key field of `/connect submissions`.",
 			Footer: "Nothing was saved",
 			Level:  LevelError,
