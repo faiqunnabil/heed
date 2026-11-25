@@ -52,7 +52,7 @@ func briefLines(items []domain.Item) string {
 	return listLines(items, func(it domain.Item) string {
 		line := "• **" + Truncate(it.Title, 70) + "**"
 		if it.Course != "" {
-			line += " · " + Code(Truncate(it.Course, 20))
+			line += " · " + Truncate(it.Course, 40)
 		}
 		return line + " · " + Relative(it.DueAt)
 	})
@@ -88,7 +88,7 @@ func ChangesCard(src domain.Source, c app.SyncChanges) Card {
 			Value: listLines(c.New, func(it domain.Item) string {
 				line := "• **" + Truncate(it.Title, 70) + "**"
 				if it.Course != "" {
-					line += " · " + Code(Truncate(it.Course, 20))
+					line += " · " + Truncate(it.Course, 40)
 				}
 				return line + " · due " + When(it.DueAt)
 			}),

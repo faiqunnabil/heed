@@ -117,3 +117,7 @@ type StateStore interface {
 type SubmissionChecker interface {
 	Submitted(ctx context.Context, externalIDs []string) (map[string]bool, error)
 }
+
+type CourseDirectory interface {
+	CourseNames(ctx context.Context) (map[string]string, error)
+}

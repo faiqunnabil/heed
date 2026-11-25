@@ -290,3 +290,25 @@ func TestSyncSurvivesSubmissionCheckFailure(t *testing.T) {
 		t.Fatalf("sync must succeed without submission data: %+v", rep)
 	}
 }
+
+type fakeDirectory struct {
+	names map[string]string
+	err   error
+}
+
+func (f fakeDirectory) CourseNames(context.Context) (map[string]string, error) { return f.names, f.err }
+
+func TestSyncUsesCourseNames(t *testing.T) {
+	e := newEnv(feedItem("a", t0.Add(48*time.Hour)))
+	e.sync.SetCourseDirectory(fakeDirectory{names: map[string]string{"MK": "Basis Data"}})
+	e.run(t)
+	if got := e.itemByExt(t, "a").Course; got != "Basis Data" {
+		t.Errorf("course = %q, want the full name", got)
+	}
+
+	e.sync.SetCourseDirectory(fakeDirectory{err: errors.New("brone down")})
+	rep := e.run(t)
+	if rep.Updated != 1 || e.itemByExt(t, "a").Course != "MK" {
+		t.Errorf("without names the code is kept: report=%+v course=%q", rep, e.itemByExt(t, "a").Course)
+	}
+}

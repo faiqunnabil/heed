@@ -58,6 +58,7 @@ type Syncer struct {
 	alertAfter int
 	changes    ChangeNotifier
 	submitted  ports.SubmissionChecker
+	courses    ports.CourseDirectory
 }
 
 func NewSyncer(src ports.Source, repo ports.ItemRepository, runs ports.SyncLog, clk clock.Clock, log *slog.Logger) *Syncer {
@@ -71,6 +72,12 @@ func (s *Syncer) SetAlerter(a ports.Alerter, after int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.alerter, s.alertAfter = a, after
+}
+
+func (s *Syncer) SetCourseDirectory(d ports.CourseDirectory) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.courses = d
 }
 
 func (s *Syncer) SetSubmissionChecker(c ports.SubmissionChecker) {
@@ -116,6 +123,7 @@ func (s *Syncer) sync(ctx context.Context, now time.Time) (SyncReport, error) {
 	if err != nil {
 		return rep, fmt.Errorf("fetch %s: %w", s.src.Name(), err)
 	}
+	s.nameCourses(ctx, fetched)
 	existing, err := s.repo.ListBySource(ctx, s.src.Name())
 	if err != nil {
 		return rep, fmt.Errorf("list %s items: %w", s.src.Name(), err)
@@ -181,6 +189,25 @@ func truncateRunes(s string, n int) string {
 		return string(r[:n-1]) + "…"
 	}
 	return s
+}
+
+func (s *Syncer) nameCourses(ctx context.Context, items []domain.Item) {
+	if s.courses == nil {
+		return
+	}
+	names, err := s.courses.CourseNames(ctx)
+	switch {
+	case errors.Is(err, ports.ErrSourceNotConfigured):
+		return
+	case err != nil:
+		s.log.Warn("loading course names failed", "source", s.src.Name(), "error", err)
+		return
+	}
+	for i := range items {
+		if name, ok := names[items[i].Course]; ok {
+			items[i].Course = name
+		}
+	}
 }
 
 func (s *Syncer) checkSubmissions(ctx context.Context, now time.Time, existing, fetched []domain.Item) map[string]bool {

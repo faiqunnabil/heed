@@ -33,7 +33,7 @@ func TestBriefCard(t *testing.T) {
 	if len(card.Fields) != 3 || card.Fields[0].Name != "📌 Today" || card.Fields[1].Name != "🗓️ Next 3 days" || card.Fields[2].Name != "⚠️ Overdue" {
 		t.Fatalf("fields = %+v", card.Fields)
 	}
-	if want := "• **LK 10** · `CIF61233` · " + stamp(today.DueAt, "R"); card.Fields[0].Value != want {
+	if want := "• **LK 10** · CIF61233 · " + stamp(today.DueAt, "R"); card.Fields[0].Value != want {
 		t.Errorf("today = %q, want %q", card.Fields[0].Value, want)
 	}
 	if card.Level != present.LevelWarn {
@@ -73,7 +73,7 @@ func TestChangesCard(t *testing.T) {
 	if card.Title != "📌 Updates from Brone" || len(card.Fields) != 2 {
 		t.Fatalf("card = %+v", card)
 	}
-	if want := "• **Quiz 3** · `CIF61233` · due " + stamp(quiz.DueAt, "f"); card.Fields[0].Value != want {
+	if want := "• **Quiz 3** · CIF61233 · due " + stamp(quiz.DueAt, "f"); card.Fields[0].Value != want {
 		t.Errorf("new = %q, want %q", card.Fields[0].Value, want)
 	}
 	for _, want := range []string{

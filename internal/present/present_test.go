@@ -87,7 +87,7 @@ func TestReminderCard(t *testing.T) {
 		t.Errorf("level = %v, want urgent", c.Level)
 	}
 	want := []present.Field{
-		{Name: "Course", Value: "`CIF61233`", Inline: true},
+		{Name: "Course", Value: "CIF61233", Inline: true},
 		{Name: "Deadline", Value: stamp(item.DueAt, "f"), Inline: true},
 		{Name: "Reminder", Value: "3 hours before", Inline: true},
 	}
@@ -136,7 +136,7 @@ func TestTasksCard(t *testing.T) {
 	b := domain.Item{Title: "B", DueAt: now.Add(90 * time.Minute)}
 	c := present.TasksCard("📚 Tasks", []domain.Item{a, b}, false, now)
 	for _, want := range []string{
-		"🟡 **[A](https://x.test/a)**\n`MK1` · Due " + stamp(a.DueAt, "R") + " · " + stamp(a.DueAt, "f"),
+		"🟡 **[A](https://x.test/a)**\nMK1 · Due " + stamp(a.DueAt, "R") + " · " + stamp(a.DueAt, "f"),
 		"🔴 **B**\nDue " + stamp(b.DueAt, "R"),
 	} {
 		if !strings.Contains(c.Description, want) {

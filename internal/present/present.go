@@ -158,7 +158,7 @@ func ReminderCard(d reminder.Decision) Card {
 		Timestamp:   d.At,
 	}
 	if d.Item.Course != "" {
-		c.Fields = append(c.Fields, Field{Name: "Course", Value: Code(Truncate(d.Item.Course, 60)), Inline: true})
+		c.Fields = append(c.Fields, Field{Name: "Course", Value: Truncate(d.Item.Course, 80), Inline: true})
 	}
 	c.Fields = append(c.Fields, Field{Name: "Deadline", Value: When(d.Item.DueAt), Inline: true})
 	if d.Reason == reminder.ReasonOffset {
@@ -186,7 +186,7 @@ func taskLine(it domain.Item, now time.Time) string {
 	}
 	meta := "Due " + Relative(it.DueAt) + " · " + When(it.DueAt)
 	if it.Course != "" {
-		meta = Code(Truncate(it.Course, 40)) + " · " + meta
+		meta = Truncate(it.Course, 60) + " · " + meta
 	}
 	return line + "\n" + meta
 }
