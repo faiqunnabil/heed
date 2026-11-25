@@ -113,3 +113,7 @@ type StateStore interface {
 	State(ctx context.Context, key string) (string, error)
 	PutState(ctx context.Context, key, value string, at time.Time) error
 }
+
+type SubmissionChecker interface {
+	Submitted(ctx context.Context, externalIDs []string) (map[string]bool, error)
+}
