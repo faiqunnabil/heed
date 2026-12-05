@@ -2,7 +2,7 @@
 
 **A self-hosted academic assistant for Universitas Brawijaya students, delivered through Discord.**
 
-[![CI](https://github.com/Ablebil/heed/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/Ablebil/heed/actions/workflows/ci.yml)
+[![CI](https://github.com/faiqunnabil/heed/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/faiqunnabil/heed/actions/workflows/ci.yml)
 ![Go 1.26](https://img.shields.io/badge/Go-1.26-00add8?logo=go&logoColor=white)
 ![Platforms](https://img.shields.io/badge/platforms-linux%20%7C%20windows%20%7C%20macOS-2ea44f)
 ![Docker](https://img.shields.io/badge/docker-distroless%20nonroot-2496ed?logo=docker&logoColor=white)
